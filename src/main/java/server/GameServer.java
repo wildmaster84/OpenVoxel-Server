@@ -105,8 +105,14 @@ public class GameServer {
         if (!onlineMode) return true;
         try {
             String query = "username=" + URLEncoder.encode(username, "UTF-8")
-                    + "&serverId=" + URLEncoder.encode(effectiveServerId, "UTF-8")
-                    + "&ip=" + URLEncoder.encode(ip, "UTF-8");
+                    + "&serverId=" + URLEncoder.encode(effectiveServerId, "UTF-8");
+            // Only forward the player IP for real remote connections. A loopback
+            // player is local to this host — their auth join-intent recorded their
+            // PUBLIC IP (auth server is remote), so sending 127.0.0.1 here would
+            // always fail the IP check with "ip mismatch".
+            if (!isLoopback(ip)) {
+                query += "&ip=" + URLEncoder.encode(ip, "UTF-8");
+            }
             HttpURLConnection http = (HttpURLConnection)
                     new URL(authServer + "/session/hasJoined?" + query).openConnection();
             http.setConnectTimeout(5000);
@@ -142,6 +148,11 @@ public class GameServer {
                     + ": " + e.getMessage());
             return false;
         }
+    }
+
+    private static boolean isLoopback(String ip) {
+        return ip == null || ip.equals("127.0.0.1") || ip.equals("::1")
+                || ip.equals("0:0:0:0:0:0:0:1") || ip.equals("localhost");
     }
 
     // ---------- chunk streaming ----------
