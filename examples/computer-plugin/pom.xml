@@ -1,0 +1,48 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>net.openvoxel.examples</groupId>
+    <artifactId>openos-computer</artifactId>
+    <version>1.0</version>
+    <packaging>jar</packaging>
+    <name>OpenOS Computer (example plugin)</name>
+    <description>Pocket-computer demo for the server-driven UI protocol:
+        desktop with wallpaper/taskbar/icons and draggable app windows
+        (Terminal, Files, Settings).</description>
+
+    <properties>
+        <maven.compiler.release>11</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <dependencies>
+        <!-- The server artifact carries the engine + plugin API.
+             Provided: the server already has these at runtime.
+             Run `mvn install` in the server project first so the local
+             .m2 has the current API (or rely on the reposilite repo). -->
+        <dependency>
+            <groupId>net.openvoxel</groupId>
+            <artifactId>openvoxel-server</artifactId>
+            <version>0.0.8-SNAPSHOT</version>
+            <scope>provided</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <!-- Drop-in name for the server's plugins/ folder. -->
+        <finalName>openos-computer</finalName>
+        <sourceDirectory>src</sourceDirectory>
+        <resources>
+            <resource>
+                <directory>src</directory>
+                <includes><include>plugin.yml</include></includes>
+            </resource>
+            <resource>
+                <directory>icons</directory>
+                <targetPath>icons</targetPath>
+            </resource>
+        </resources>
+    </build>
+</project>

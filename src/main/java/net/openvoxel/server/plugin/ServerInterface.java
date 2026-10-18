@@ -1,0 +1,168 @@
+package net.openvoxel.server.plugin;
+
+import net.openvoxel.engine.entity.Entity;
+import net.openvoxel.server.plugin.event.entity.EntityDamageEvent;
+import java.util.List;
+
+/**
+ * What plugins are allowed to do to the server — the complete API surface.
+ *
+ * <p>You rarely implement or hold this directly: call it through the static
+ * {@link VoxelServer} facade ({@code VoxelServer.broadcast("hi")}) or get
+ * the instance from {@link Plugin#getServer()} inside your plugin class.
+ *
+ * <p>Threading: block/entity/world methods must be called from the server
+ * thread (event handlers and {@link Scheduler} tasks are already on it).
+ * Chat and player lookups are safe from any thread.
+ */
+public interface ServerInterface {
+
+    // ---------- players ----------
+
+    /**
+     * All currently connected players.
+     * @return a snapshot list; safe to iterate while players join/quit
+     */
+    List<Player> getOnlinePlayers();
+
+    /**
+     * Looks up one online player.
+     * @param username exact, case-sensitive username
+     * @return the player, or null when nobody by that name is online
+     */
+    Player getPlayer(String username);
+
+    /**
+     * Kicks a player immediately.
+     * @param player the online player to kick
+     * @param reason shown on their disconnect screen
+     */
+    void kickPlayer(Player player, String reason);
+
+    /**
+     * @return true when the server verifies sessions against the auth
+     * server (online mode); false means anyone can join with any name
+     */
+    boolean isOnlineMode();
+
+    // ---------- services ----------
+
+    /**
+     * The event bus — register your {@code Listener} objects here, usually
+     * once from {@link Plugin#onEnable()}:
+     * <pre>{@code getPluginManager().registerEvents(this, this);}</pre>
+     */
+    PluginManager getPluginManager();
+
+    /**
+     * The command registry — register "/..." handlers here:
+     * <pre>{@code getCommandManager().register("heal", "Heal yourself",
+     *         (sender, args) -> sender.setHealth(20f), this);}</pre>
+     */
+    CommandManager getCommandManager();
+
+    /**
+     * Server-tick scheduler for delayed and repeating tasks. Runs on the
+     * sim thread — safe for world/entity access.
+     */
+    Scheduler getScheduler();
+
+    // ---------- chat ----------
+
+    /**
+     * Sends a system chat line to every connected player.
+     * @param message plain text (no sender prefix)
+     */
+    void broadcast(String message);
+
+    // ---------- world ----------
+
+    /**
+     * Reads the packed block state at a world position.
+     * @return the state; decode the type with {@link #blockName(long)}
+     */
+    long getBlock(int x, int y, int z);
+
+    /**
+     * Sets a block and broadcasts the change to every client.
+     * Fires BlockPlaceEvent — a cancelled event leaves the block unchanged.
+     * @param state a packed state from {@link #blockState(String)}
+     */
+    void setBlock(int x, int y, int z, long state);
+
+    /**
+     * The packed block state for a named type, with default properties.
+     * <pre>{@code long sand = blockState("sand"); setBlock(x, y, z, sand);}</pre>
+     * @param typeName registry name ("stone", "water", "oak_log", ...)
+     * @return the packed state, or -1 when the name is unknown
+     */
+    long blockState(String typeName);
+
+    /**
+     * The registry name of a packed block state (inverse of
+     * {@link #blockState(String)}).
+     * @return e.g. "stone", or null for air/unknown
+     */
+    String blockName(long state);
+
+    // ---------- entities ----------
+
+    /**
+     * Live entity lookup by the server-assigned network id (as seen in
+     * EntitySpawnEvent or {@link Entity#entityId}).
+     * @return the entity, or null when it doesn't exist (anymore)
+     */
+    Entity getEntity(int entityId);
+
+    /**
+     * Applies damage to an entity, routed through EntityDamageEvent so
+     * plugins can cancel or adjust it. Players get a health push; lethal
+     * damage fires EntityDeathEvent/PlayerDeathEvent.
+     * @param entity any live entity
+     * @param amount hearts of damage (2 = one heart)
+     * @param cause what killed them, for death messages and statistics
+     */
+    void damage(Entity entity, float amount, EntityDamageEvent.Cause cause);
+
+    /**
+     * Spawns a falling-block entity at a cell — the block falls with
+     * physics and lands as a solid block. Fires EntitySpawnEvent.
+     * @param blockState a packed state from {@link #blockState(String)}
+     * @return the entity, or null when cancelled or out of range
+     */
+    Entity spawnFallingBlock(int x, int y, int z, long blockState);
+
+    // ---------- riding & sitting ----------
+
+    /**
+     * Mounts a passenger onto a vehicle. Fires EntityMountEvent
+     * (cancellable). While riding, the passenger is locked to the vehicle's
+     * seat, their movement input is ignored, and everyone sees the riding
+     * pose; pressing sneak dismounts.
+     * <pre>{@code
+     * Entity seat = spawnFallingBlock(x, y + 1, z, blockState("sand"));
+     * if (seat != null) mount(player.getEntity(), seat);
+     * }</pre>
+     * For players prefer {@link Player#startRiding(Entity)} — it reads
+     * better and goes through the same path.
+     * @return false when refused (cancelled, dead, or a riding cycle)
+     */
+    boolean mount(Entity passenger, Entity vehicle);
+
+    /**
+     * Dismounts a passenger from whatever it is riding (no-op when not
+     * riding). Fires EntityDismountEvent. The rider steps off at the
+     * vehicle's position.
+     */
+    void dismount(Entity passenger);
+
+    /**
+     * Sits an entity down with no vehicle (the ground, a chair), or stands
+     * it back up. Sitting players are frozen in place and show the sitting
+     * pose (distinct from the riding pose); sneak stands up. Sitting while
+     * riding first dismounts.
+     * <pre>{@code setSitting(player.getEntity(), true);}</pre>
+     * For players prefer {@link Player#setSitting(boolean)}.
+     */
+    void setSitting(Entity entity, boolean sitting);
+}
