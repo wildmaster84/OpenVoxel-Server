@@ -1,63 +1,104 @@
 package computer;
 
+import java.io.File;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-import net.openvoxel.server.plugin.Player;
-import net.openvoxel.server.plugin.Plugin;
-import net.openvoxel.server.plugin.VoxelServer;
-import net.openvoxel.server.plugin.event.EventHandler;
-import net.openvoxel.server.plugin.event.Listener;
-import net.openvoxel.server.plugin.event.player.PlayerQuitEvent;
-import net.openvoxel.server.plugin.event.player.PlayerUiEvent;
-import net.openvoxel.server.plugin.ui.Ui;
+import net.openvoxel.engine.input.Key;
+import net.openvoxel.server.api.Player;
+import net.openvoxel.server.api.Plugin;
+import net.openvoxel.server.api.VoxelServer;
+import net.openvoxel.server.api.event.EventHandler;
+import net.openvoxel.server.api.event.Listener;
+import net.openvoxel.server.api.event.player.PlayerInteractEvent;
+import net.openvoxel.server.api.event.player.PlayerKeyPressEvent;
+import net.openvoxel.server.api.event.player.PlayerQuitEvent;
+import net.openvoxel.server.api.event.player.PlayerUiEvent;
+import net.openvoxel.server.api.Ui;
 
 /**
- * OpenOS -- a pocket computer, Crayfish-device style, built entirely with
- * the declarative server-UI protocol. The desktop is the root layer;
- * each app is a draggable, overlapping window the client manages
- * (drag/z-order/close chrome is client-side presentation -- this plugin
- * only declares windows and answers events).
+ * OpenOS -- a pocket computer built on the server-driven UI protocol.
+ * The desktop is the root layer; each app is a draggable window the client
+ * manages. Apps are pluggable (see {@link App}); the registry drives the
+ * desktop icons, the start menu and event routing.
  *
- * <p>Demonstrates: PNG image assets, absolute layout, clickable icons,
- * solid rects (taskbar/window chrome), a live taskbar clock (updateUi),
- * an interactive terminal app, and a settings app that re-skins the
- * desktop LIVE (wallpaper swap + taskbar recolor via updateUi).
+ * <p>Opens three ways: /computer, the Y key, or using the "computer" item
+ * (registered from this plugin's jar via the v12/v14 item APIs).
  *
- * <p>/computer opens the desktop. ESC closes. [x] closes one window.
+ * <p>Apps ship with real per-player storage (see {@link Vfs}): the file
+ * explorer browses/creates/deletes files, and the terminal's ls/cd/cat/
+ * mkdir/rm/write operate on the same filesystem.
  */
 public class ComputerPlugin extends Plugin implements Listener {
 
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
-    private static final String[] ACCENTS = {"#3B82F6", "#10B981", "#F59E0B", "#EF4444"};
 
     /** Per-player computer state. */
-    private static final class Session {
+    public static final class Session {
+        final ComputerPlugin os;
         final Player player;
+        final File home;
         boolean desktopOpen;
-        boolean darkWallpaper = true;
-        String accent = ACCENTS[0];
-        final Set<String> openApps = new LinkedHashSet<>(); // "term"/"files"/"settings"
-        // terminal app
+        boolean darkWallpaper = false; // false = Bliss day, true = dusk
+        String accent = SettingsApp.ACCENTS[0];
+        boolean startOpen;
+        final LinkedHashSet<String> openApps = new LinkedHashSet<>();
+        // terminal
         final List<String> termLines = new ArrayList<>();
+        File termCwd;
         String lastCmd = "";
-        Session(Player p) { this.player = p; }
+        // files
+        File filesCwd;
+        int filesPage;
+        boolean delMode;
+        String filter = "";
+        String sortMode = "Name";
+        String prompt;
+        String promptName = "";
+        File viewerFile;
+        List<String> viewerLines = new ArrayList<>();
+
+        Session(ComputerPlugin os, Player p) {
+            this.os = os;
+            this.player = p;
+            this.home = Vfs.home(os.getDataFolder(), p.getName());
+        }
     }
 
     private final Map<String, Session> sessions = new ConcurrentHashMap<>();
+    private final List<App> apps = new ArrayList<>();
+    private final Map<String, App> byId = new LinkedHashMap<>();
 
     @Override
     public void onEnable() {
+        registerApp(new TerminalApp());
+        registerApp(new FilesApp());
+        registerApp(new SettingsApp());
+        // Future apps (app store, web browser) register here the same way.
+
         VoxelServer.getPluginManager().registerEvents(this, this);
         VoxelServer.getCommandManager().register("computer",
                 "open your pocket computer", (sender, args) -> openDesktop(sender), this);
-        getLogger().info("OpenOS ready -- /computer to boot");
+
+        // The pocket computer item: icon ships in this jar; using it (right
+        // click a block with it held) boots the desktop.
+        registerItem("computer")
+                .texture("icons/computer.png")
+                .maxStack(1)
+                .register();
+
+        getLogger().info("OpenOS ready -- /computer, the Y key, or the computer item");
+    }
+
+    private void registerApp(App app) {
+        apps.add(app);
+        byId.put(app.id(), app);
     }
 
     @Override
@@ -65,39 +106,96 @@ public class ComputerPlugin extends Plugin implements Listener {
         sessions.clear();
     }
 
-    // ---------- desktop (root layer + one window per open app) ----------
+    // ------------------------------------------------------------- desktop
 
-    private void openDesktop(Player p) {
-        Session s = sessions.computeIfAbsent(p.getUuid(), k -> new Session(p));
+    void openDesktop(Player p) {
+        Session s = sessions.computeIfAbsent(p.getUuid(), k -> new Session(this, p));
         s.desktopOpen = true;
         Ui.Builder b = Ui.builder(this, "OpenOS")
                 .windowSize(80, 80)
-                .asset("wallpaper", res("icons/wallpaper.png"))
+                .asset("wallpaper", res("icons/desktop.png"))
                 .asset("wallpaper_light", res("icons/wallpaper_light.png"))
-                .asset("icon.terminal", res("icons/terminal.png"))
-                .asset("icon.files", res("icons/files.png"))
-                .asset("icon.settings", res("icons/settings.png"))
-                .image("wallpaper", s.darkWallpaper ? "wallpaper" : "wallpaper_light")
-                    .at(0, 0, 100, 100)
-                .rect("taskbar", s.accent).at(0, 94, 100, 6)
-                .label("OpenOS").at(2, 95, 12, 4)
-                .label("clock", now()).at(90, 95, 8, 4)
-                .image("app.terminal", "icon.terminal").at(8, 8, 10, 14)
-                .label("Terminal").at(8, 24, 12, 4)
-                .image("app.files", "icon.files").at(24, 8, 10, 14)
-                .label("Files").at(24, 24, 12, 4)
-                .image("app.settings", "icon.settings").at(40, 8, 10, 14)
-                .label("Settings").at(40, 24, 12, 4);
-        if (s.openApps.contains("term")) terminalWindow(b, s);
-        if (s.openApps.contains("files")) filesWindow(b, p);
-        if (s.openApps.contains("settings")) settingsWindow(b, s);
+                .asset("icon.folder", res("icons/folder.png"))
+                .asset("icon.file", res("icons/file.png"));
+        for (App app : apps) b.asset("icon." + app.id(), res(app.icon()));
+
+        // Layout from the UI Builder "desktop" project (854x480 design,
+        // converted to panel percent): a centered screen bezel holding the
+        // wallpaper desktop, with the taskbar docked at its bottom edge --
+        // Start button, pinned app icons, live clock.
+        b.rect("screen", "#111624").at(8, 1, 83, 97)
+         .image("wallpaper", s.darkWallpaper ? "wallpaper_light" : "wallpaper")
+                .at(9, 2, 83, 89)
+         .rect("taskbar", band(s.accent, 1)).at(8, 91, 83, 7)
+         .button("start", "Start").at(9, 93, 5, 5).textColor(0xFFFFFF)
+         .image("pin.files", "icon.files").at(15, 92, 3, 6)
+         .image("pin.terminal", "icon.terminal").at(19, 92, 3, 6)
+         .label("clock", now()).at(82, 93, 8, 4).textColor(0xFFFFFF);
+
+        // desktop icons, one per registered app (64px design grid)
+        int i = 0;
+        for (App app : apps) {
+            b.image("app." + app.id(), "icon." + app.id()).at(9 + i * 8, 3, 7, 13);
+            i++;
+        }
+
+        if (s.startOpen) declareStartMenu(b, s);
+        for (String id : s.openApps) {
+            App app = byId.get(id);
+            if (app != null) app.declareWindow(b, s);
+        }
         p.openUi(b.build());
         scheduleClockTick(s);
     }
 
-    /** Live taskbar clock: one scheduler hop per second while the
-     *  desktop is open. updateUi misses are harmless, so window switches
-     *  need no bookkeeping here. */
+    private void declareStartMenu(Ui.Builder b, Session s) {
+        // XP two-panel start menu: dark blue frame, white app list on the
+        // left, light blue "places" on the right, Log Off at the bottom.
+        b.window("start", "Start", "#0A3BBE", "#2A5AC8").at(1, 44, 28, 50)
+         .rect("", "#0A3BBEF2").at(0, 0, 100, 100).inWindow("start")
+         .label("user", s.player.getName()).at(5, 3, 60, 8)
+             .textColor(0xFFFFFF).inWindow("start")
+         .rect("", "#FFFFFF").at(3, 14, 54, 78).inWindow("start")
+         .rect("", "#C9D9F1").at(57, 14, 40, 78).inWindow("start");
+        int i = 0;
+        for (App app : apps) {
+            b.button("sm_" + app.id(), app.title()).at(5, 18 + i * 12, 50, 10)
+                    .textColor(0x0A246A).inWindow("start");
+            i++;
+        }
+        b.button("place.files", "My Documents").at(59, 18, 36, 10)
+                .textColor(0x0A246A).inWindow("start")
+         .button("place.computer", "My Computer").at(59, 30, 36, 10)
+                .textColor(0x0A246A).inWindow("start")
+         .button("place.settings", "Control Panel").at(59, 42, 36, 10)
+                .textColor(0x0A246A).inWindow("start")
+         .button("logoff", "Log Off").at(59, 80, 36, 10)
+                .textColor(0x0A246A).inWindow("start");
+    }
+
+    /** Taskbar band color: the XP blue gradient for the default accent,
+     *  a flat recolor otherwise. */
+    static String band(String accent, int i) {
+        if (SettingsApp.ACCENTS[0].equalsIgnoreCase(accent)) {
+            return new String[]{"#3673D9", "#2B62CE", "#2158BE"}[i];
+        }
+        return accent;
+    }
+
+    void closeApp(Session s, String id) {
+        s.openApps.remove(id);
+        if (s.desktopOpen) openDesktop(s.player); // rebuild without the window
+    }
+
+    private void openApp(Session s, String id) {
+        App app = byId.get(id);
+        if (app == null) return;
+        if (!s.openApps.contains(id)) app.onOpen(s);
+        s.openApps.add(id);
+        openDesktop(s.player);
+    }
+
+    /** Live taskbar clock while the desktop is open. */
     private void scheduleClockTick(Session s) {
         VoxelServer.getScheduler().runLater(this, () -> {
             if (!s.desktopOpen || sessions.get(s.player.getUuid()) != s) return;
@@ -106,129 +204,91 @@ public class ComputerPlugin extends Plugin implements Listener {
         }, 20);
     }
 
-    // ---------- app windows (content coords are % of the window) ----------
-
-    private void terminalWindow(Ui.Builder b, Session s) {
-        b.window("term", "Terminal").at(12, 10, 55, 62)
-         .rect("", "#0C0E10F2").at(0, 0, 100, 100).inWindow("term");
-        for (int i = 0; i < 6; i++) {
-            String line = i < s.termLines.size() ? s.termLines.get(i) : "";
-            b.label("out" + i, line).at(4, 4 + i * 11, 92, 8).inWindow("term");
-        }
-        b.textField("cmd", "type a command...", "").at(4, 84, 70, 11).inWindow("term")
-         .button("run", "Run").at(76, 84, 20, 11).inWindow("term");
-    }
-
-    private void filesWindow(Ui.Builder b, Player p) {
-        b.window("files", "Files").at(28, 20, 42, 48)
-         .rect("", "#16181CF2").at(0, 0, 100, 100).inWindow("files")
-         .label("/home/" + p.getName()).at(6, 4, 80, 8).inWindow("files")
-         .separator().at(6, 14, 88, 2).inWindow("files")
-         .label("world.dat        1.2 KB").at(8, 22, 80, 8).inWindow("files")
-         .label("notes.txt          341 B").at(8, 32, 80, 8).inWindow("files")
-         .label("reactor.log      8.7 KB").at(8, 42, 80, 8).inWindow("files");
-    }
-
-    private void settingsWindow(Ui.Builder b, Session s) {
-        b.window("settings", "Settings").at(48, 32, 36, 42)
-         .rect("", "#16181CF2").at(0, 0, 100, 100).inWindow("settings")
-         .toggle("dark", "Dark wallpaper", s.darkWallpaper)
-             .at(6, 8, 88, 14).inWindow("settings")
-         .choice("accent", "Taskbar", indexOfAccent(s.accent), ACCENTS)
-             .at(6, 28, 88, 14).inWindow("settings")
-         .label("applies live").at(6, 48, 60, 8).inWindow("settings");
-    }
-
-    // ---------- terminal commands ----------
-
-    private void runCommand(Player p, Session s) {
-        String cmd = s.lastCmd.trim();
-        if (!cmd.isEmpty()) {
-            String[] parts = cmd.split(" ", 2);
-            switch (parts[0].toLowerCase()) {
-                case "help": push(s, "help about time echo clear exit"); break;
-                case "about": push(s, "OpenOS 1.0 -- server-driven UI demo"); break;
-                case "time": push(s, now()); break;
-                case "echo": push(s, parts.length > 1 ? parts[1] : ""); break;
-                case "clear": s.termLines.clear(); break;
-                case "exit": {
-                    s.openApps.remove("term");
-                    openDesktop(p); // server-driven window close: reopen without it
-                    return;
-                }
-                default: push(s, "unknown: " + parts[0]); break;
-            }
-        }
-        // Repaint the output lines in place (no window reopen).
-        for (int i = 0; i < 6; i++) {
-            p.updateUi("out" + i, i < s.termLines.size() ? s.termLines.get(i) : "", null);
-        }
-        p.updateUi("cmd", null, ""); // clear the input line
-    }
-
-    private static void push(Session s, String line) {
-        s.termLines.add(line);
-        while (s.termLines.size() > 6) s.termLines.remove(0);
-    }
-
-    // ---------- events ----------
+    // -------------------------------------------------------------- events
 
     @EventHandler
     public void onUi(PlayerUiEvent e) {
         Player p = e.getPlayer();
         Session s = sessions.get(p.getUuid());
         if (s == null) return;
-        switch (e.getAction()) {
-            case "click": {
-                switch (e.getElementId()) {
-                    case "app.terminal": {
-                        if (!s.openApps.contains("term")) {
-                            s.termLines.clear();
-                            s.termLines.add("OpenOS Terminal -- type 'help'");
-                        }
-                        s.openApps.add("term");
-                        openDesktop(p);
-                        break;
-                    }
-                    case "app.files": s.openApps.add("files"); openDesktop(p); break;
-                    case "app.settings": s.openApps.add("settings"); openDesktop(p); break;
-                    case "run": runCommand(p, s); break;
-                    default: break; // wallpaper/taskbar clicks: ignore
-                }
-                break;
+
+        if ("close".equals(e.getAction())) {
+            if ("window".equals(e.getValue())) {
+                // A window's [x]: the client already hid it; drop it from
+                // the model so the next rebuild omits it.
+                String id = e.getElementId();
+                if ("start".equals(id)) s.startOpen = false;
+                else if ("viewer".equals(id)) s.viewerFile = null;
+                else if ("prompt".equals(id)) s.prompt = null;
+                else s.openApps.remove(id);
+            } else {
+                s.desktopOpen = false; // ESC: stop the clock
             }
-            case "text": {
-                if (e.getElementId().equals("cmd")) s.lastCmd = e.getValue();
-                break;
-            }
-            case "toggle": {
-                if (e.getElementId().equals("dark")) {
-                    s.darkWallpaper = Boolean.parseBoolean(e.getValue());
-                    // Re-skin the desktop in place -- no rebuild.
-                    p.updateUi("wallpaper", null,
-                            s.darkWallpaper ? "wallpaper" : "wallpaper_light");
-                }
-                break;
-            }
-            case "change": {
-                if (e.getElementId().equals("accent")) {
-                    s.accent = e.getValue();
-                    p.updateUi("taskbar", null, s.accent); // recolor live
-                }
-                break;
-            }
-            case "close": {
-                if (e.getValue().equals("window")) {
-                    // A window's [x]: the client already hid it; drop it
-                    // from the model so the next rebuild omits it.
-                    s.openApps.remove(e.getElementId());
-                } else {
-                    s.desktopOpen = false; // ESC: stop the clock
-                }
-                break;
-            }
-            default: break;
+            return;
         }
+
+        if ("click".equals(e.getAction())) {
+            String id = e.getElementId();
+            if ("start".equals(id)) {
+                s.startOpen = !s.startOpen;
+                openDesktop(p);
+                return;
+            }
+            if (id.startsWith("app.")) {
+                openApp(s, id.substring(4));
+                return;
+            }
+            if (id.startsWith("pin.")) {
+                openApp(s, id.substring(4));
+                return;
+            }
+            if (id.startsWith("sm_")) {
+                s.startOpen = false;
+                openApp(s, id.substring(3));
+                return;
+            }
+            if (id.startsWith("place.")) {
+                s.startOpen = false;
+                openApp(s, id.substring(6));
+                return;
+            }
+            if (id.equals("logoff")) {
+                s.startOpen = false;
+                s.desktopOpen = false;
+                p.closeUi();
+                return;
+            }
+        }
+
+        // Route to open apps until one consumes the event.
+        for (String openId : s.openApps) {
+            App app = byId.get(openId);
+            if (app != null && app.onUi(s, e)) return;
+        }
+    }
+
+    /** Y toggles the computer, from anywhere in the world. */
+    @EventHandler
+    public void onKey(PlayerKeyPressEvent e) {
+        if (e.getKey() != Key.Y) return;
+        Player p = e.getPlayer();
+        Session s = sessions.get(p.getUuid());
+        if (s != null && s.desktopOpen) {
+            s.desktopOpen = false;
+            p.closeUi();
+        } else {
+            openDesktop(p);
+        }
+    }
+
+    /** Using the computer item (right click a block with it held) boots it. */
+    @EventHandler
+    public void onInteract(PlayerInteractEvent e) {
+        net.openvoxel.engine.item.ItemStack hand = e.getPlayer().getMainHand();
+        if (hand == null || !hand.material().itemName().equals("computer")) return;
+        if (e.getAction() != PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK) return;
+        e.setCancelled(true);
+        openDesktop(e.getPlayer());
     }
 
     @EventHandler
@@ -236,7 +296,7 @@ public class ComputerPlugin extends Plugin implements Listener {
         sessions.remove(e.getPlayer().getUuid());
     }
 
-    // ---------- helpers ----------
+    // ------------------------------------------------------------ helpers
 
     private byte[] res(String path) {
         byte[] b = getResourceBytes(path);
@@ -244,14 +304,7 @@ public class ComputerPlugin extends Plugin implements Listener {
         return b;
     }
 
-    private static String now() {
+    static String now() {
         return LocalTime.now().format(CLOCK);
-    }
-
-    private static int indexOfAccent(String accent) {
-        for (int i = 0; i < ACCENTS.length; i++) {
-            if (ACCENTS[i].equalsIgnoreCase(accent)) return i;
-        }
-        return 0;
     }
 }

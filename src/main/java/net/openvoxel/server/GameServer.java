@@ -3,34 +3,39 @@ package net.openvoxel.server;
 import net.openvoxel.engine.net.Protocol;
 import net.openvoxel.engine.world.Chunk;
 import net.openvoxel.engine.world.World;
-import net.openvoxel.server.plugin.Player;
-import net.openvoxel.server.plugin.PluginManager;
-import net.openvoxel.server.plugin.ServerInterface;
-import net.openvoxel.server.plugin.event.block.BlockBreakEvent;
-import net.openvoxel.server.plugin.event.block.BlockPlaceEvent;
-import net.openvoxel.server.plugin.event.entity.EntityDamageEvent;
-import net.openvoxel.server.plugin.event.entity.EntityDeathEvent;
-import net.openvoxel.server.plugin.event.entity.EntityDespawnEvent;
-import net.openvoxel.server.plugin.event.entity.EntityRegainHealthEvent;
-import net.openvoxel.server.plugin.event.entity.EntitySpawnEvent;
-import net.openvoxel.server.plugin.event.player.PlayerAnimationEvent;
-import net.openvoxel.server.plugin.event.player.PlayerChatEvent;
-import net.openvoxel.server.plugin.event.player.PlayerCommandPreprocessEvent;
-import net.openvoxel.server.plugin.event.player.PlayerDeathEvent;
-import net.openvoxel.server.plugin.event.player.PlayerInteractEvent;
-import net.openvoxel.server.plugin.event.player.PlayerJoinEvent;
-import net.openvoxel.server.plugin.event.player.PlayerKickEvent;
-import net.openvoxel.server.plugin.event.player.PlayerMoveEvent;
-import net.openvoxel.server.plugin.event.player.PlayerQuitEvent;
-import net.openvoxel.server.plugin.event.player.PlayerRespawnEvent;
-import net.openvoxel.server.plugin.event.player.PlayerTeleportEvent;
-import net.openvoxel.server.plugin.event.player.PlayerToggleSneakEvent;
-import net.openvoxel.server.plugin.event.player.PlayerToggleSprintEvent;
-import net.openvoxel.server.plugin.event.player.PlayerUiEvent;
-import net.openvoxel.server.plugin.ui.Ui;
-import net.openvoxel.server.plugin.event.world.ChunkLoadEvent;
-import net.openvoxel.server.plugin.event.world.ChunkUnloadEvent;
-import net.openvoxel.server.plugin.event.world.LiquidFlowEvent;
+import net.openvoxel.server.api.Player;
+import net.openvoxel.server.api.PluginManager;
+import net.openvoxel.server.api.Server;
+import net.openvoxel.server.api.event.block.BlockBreakEvent;
+import net.openvoxel.server.api.event.block.BlockPlaceEvent;
+import net.openvoxel.server.api.event.entity.EntityDamageEvent;
+import net.openvoxel.server.api.event.entity.EntityDeathEvent;
+import net.openvoxel.server.api.event.entity.EntityDespawnEvent;
+import net.openvoxel.server.api.event.entity.EntityRegainHealthEvent;
+import net.openvoxel.server.api.event.entity.EntitySpawnEvent;
+import net.openvoxel.server.api.event.inventory.ContainerCloseEvent;
+import net.openvoxel.server.api.event.inventory.ContainerOpenEvent;
+import net.openvoxel.server.api.event.inventory.InventoryClickEvent;
+import net.openvoxel.server.api.event.player.ItemDropEvent;
+import net.openvoxel.server.api.event.player.ItemPickupEvent;
+import net.openvoxel.server.api.event.player.PlayerAnimationEvent;
+import net.openvoxel.server.api.event.player.PlayerChatEvent;
+import net.openvoxel.server.api.event.player.PlayerCommandPreprocessEvent;
+import net.openvoxel.server.api.event.player.PlayerDeathEvent;
+import net.openvoxel.server.api.event.player.PlayerInteractEvent;
+import net.openvoxel.server.api.event.player.PlayerJoinEvent;
+import net.openvoxel.server.api.event.player.PlayerKickEvent;
+import net.openvoxel.server.api.event.player.PlayerLoginEvent;
+import net.openvoxel.server.api.event.player.PrePlayerLoginEvent;
+import net.openvoxel.server.api.event.player.PlayerMoveEvent;
+import net.openvoxel.server.api.event.player.PlayerQuitEvent;
+import net.openvoxel.server.api.event.player.PlayerRespawnEvent;
+import net.openvoxel.server.api.event.player.PlayerTeleportEvent;
+import net.openvoxel.server.api.event.player.PlayerUiEvent;
+import net.openvoxel.server.api.Ui;
+import net.openvoxel.server.api.event.world.ChunkLoadEvent;
+import net.openvoxel.server.api.event.world.ChunkUnloadEvent;
+import net.openvoxel.server.api.event.world.LiquidFlowEvent;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -49,7 +54,9 @@ import net.openvoxel.engine.entity.FallingBlockEntity;
 import net.openvoxel.engine.entity.ItemEntity;
 import net.openvoxel.engine.entity.PlayerEntity;
 import net.openvoxel.engine.item.Inventory;
+import net.openvoxel.engine.item.ItemFactory;
 import net.openvoxel.engine.item.ItemStack;
+import net.openvoxel.engine.item.Material;
 import net.openvoxel.engine.net.ChunkCodec;
 import net.openvoxel.engine.net.StackIO;
 import net.openvoxel.engine.world.AbstractBlock;
@@ -61,13 +68,14 @@ import net.openvoxel.engine.world.blockentity.ContainerBlockEntity;
 import net.openvoxel.engine.world.ChunkKey;
 import net.openvoxel.engine.world.FallingBlockSimulator;
 import net.openvoxel.engine.world.LiquidSimulator;
-import net.openvoxel.server.plugin.CommandManager;
-import net.openvoxel.server.plugin.event.entity.EntityDismountEvent;
-import net.openvoxel.server.plugin.event.entity.EntityMountEvent;
-import net.openvoxel.server.plugin.Location;
-import net.openvoxel.server.plugin.Plugin;
-import net.openvoxel.server.plugin.Scheduler;
-import net.openvoxel.server.plugin.VoxelServer;
+import net.openvoxel.server.api.CommandManager;
+import net.openvoxel.server.api.event.entity.EntityDismountEvent;
+import net.openvoxel.server.api.event.entity.EntityMountEvent;
+import net.openvoxel.server.api.Location;
+import net.openvoxel.server.api.Plugin;
+import net.openvoxel.server.api.PluginAssets;
+import net.openvoxel.server.api.Scheduler;
+import net.openvoxel.server.api.VoxelServer;
 
 /**
  * Headless Open-Voxel game server. Hosts one World, streams chunks to
@@ -83,6 +91,14 @@ public class GameServer {
     private static final int VIEW_DISTANCE = 8;
     /** Spawn position (block coords). Chunk streaming centers on this. */
     private static final float SPAWN_X = 8f, SPAWN_Z = 8f;
+
+    /** Vertical bounds for a client-reported position. The world is
+     *  {@link Chunk#HEIGHT} tall; the old flat-world [-64, 320] clamp cut
+     *  the top off a 512-tall world, which put the server's idea of the
+     *  player 180+ blocks below reality and made the reach check reject
+     *  every edit (no placement, no break, no drops). */
+    static final double PLAYER_Y_MIN = -64;
+    static final double PLAYER_Y_MAX = Chunk.HEIGHT + 64;
 
     /** Sanity bound for any trusted position. Positions are f64 end-to-end
      *  (protocol v7) so the world is effectively infinite; the only hard
@@ -105,30 +121,159 @@ public class GameServer {
     /** Reach limit for block edits, squared (12 blocks, generous for lag). */
     private static final float MAX_REACH_SQ = 12f * 12f;
 
-    private final World world;
+    final World world;
     /** null: dedicated server default ./world; non-null: singleplayer per-world dir. */
     private final java.io.File saveDir;
-    private final boolean onlineMode;
+    final boolean onlineMode;
+    /** Default game mode for fresh players (returning players keep their
+     *  persisted mode). Creative by default — the game has no survival
+     *  acquisition loop yet; a server that wants the creative-palette
+     *  gate starts with --gamemode survival. */
+    int defaultGameMode = net.openvoxel.engine.net.Protocol.MODE_CREATIVE;
+    public void setDefaultGameMode(int mode) {
+        if (mode == net.openvoxel.engine.net.Protocol.MODE_SURVIVAL
+                || mode == net.openvoxel.engine.net.Protocol.MODE_CREATIVE)
+            this.defaultGameMode = mode;
+    }
+
+    // ---- weather & time ----
+    // World clock: 20 tps, DAY_TICKS (24000) per in-game day = 20 minutes.
+    // t=0 sunrise, 0.25 noon, 0.5 sunset, 0.75 midnight. Pushed to clients
+    // every 2 s (TIME) so every player sees the same sun/moon phase.
+    int worldTicks = 2000; // morning of day 0
+    /** Wall-clock anchor: the sim loop runs "about" 20 Hz but stalls on
+     *  chunk gen / heavy ticks — a tick-COUNTED clock advanced in bursts,
+     *  so clients (which free-run at a true 20 tps) ran ahead and snapped
+     *  back on every TIME push: the sun rose, froze, jumped back, repeat.
+     *  Deriving the clock from the wall makes a day exactly 20 minutes
+     *  and the sun seamless. */
+    final long clockStartNanos = System.nanoTime();
+    // Per-day rain: each day rolls once — base 25%, +15% per consecutive dry
+    // day before it (capped 85%), so a dry streak makes rain increasingly
+    // likely. A rain day gets ONE ~4-6 min window at a random time (day or
+    // night); after it the odds reset. The FORM is still per player: sampled
+    // from the local biome every push, so one storm rains on the plains and
+    // snows on the snowy biome at the same time. /weather can force a form
+    // (testing); -1 = auto cycle.
+    static final int RAIN_MIN_TICKS = 4800, RAIN_VAR_TICKS = 2400; // 4-6 min
+    static final int CLOUD_LEAD_TICKS = 6000; // clouds build ~5 min before rain
+    static final int CLOUD_TAIL_TICKS = 2400; // and ease off ~2 min after
+    final java.util.Random weatherRng = new java.util.Random();
+    volatile int forcedWeather = -1;
+    int rainStartTick = -1, rainEndTick = -1;
+    int dryDays = 0;
+    int lastDay = -1;
+    float ambientClouds = 0.15f;      // per-day scattered-cloud level
+    volatile float cloudCover = 0f;  // eased toward cloudTarget each tick
+
+    /** Weather for one player's column right now. */
+    int weatherFor(double x, double z) {
+        int forced = forcedWeather;
+        if (forced >= 0) return forced;
+        if (!stormingNow()) return Protocol.WEATHER_CLEAR;
+        return world.precipitationAt(x, z);
+    }
+
+    private boolean stormingNow() {
+        return worldTicks >= rainStartTick && worldTicks < rainEndTick;
+    }
+
+    /** Roll one day's rain window (sim thread, at each day boundary). */
+    private void scheduleDay(int day) {
+        float chance = Math.min(0.85f, 0.25f + dryDays * 0.15f);
+        ambientClouds = 0.05f + weatherRng.nextFloat() * 0.20f;
+        if (weatherRng.nextFloat() < chance) {
+            int dur = RAIN_MIN_TICKS + weatherRng.nextInt(RAIN_VAR_TICKS);
+            rainStartTick = worldTicks + weatherRng.nextInt(Math.max(1, Protocol.DAY_TICKS - dur));
+            rainEndTick = rainStartTick + dur;
+            dryDays = 0;
+            System.out.println("[weather] day " + day + ": rain scheduled ("
+                    + Math.round(chance * 100) + "% roll), ~"
+                    + Math.round((rainStartTick - worldTicks) / 20f / 60f) + " min in");
+        } else {
+            rainStartTick = rainEndTick = -1;
+            dryDays++;
+            System.out.println("[weather] day " + day + ": dry (next-day chance "
+                    + Math.round(Math.min(0.85f, 0.25f + dryDays * 0.15f) * 100) + "%)");
+        }
+    }
+
+    /** Sim-thread weather tick: advance the clock, roll the day scheduler,
+     *  ease cloud cover toward its target — heavy clouds build BEFORE the
+     *  rain window so the sky telegraphs the storm — and push per-player
+     *  state at most every 2 s. */
+    private void tickWeather(int tickCount) {
+        worldTicks = 2000 + (int) ((System.nanoTime() - clockStartNanos) / 50_000_000L);
+        int day = worldTicks / Protocol.DAY_TICKS;
+        if (day != lastDay) {
+            lastDay = day;
+            scheduleDay(day);
+        }
+        // Cloud target: overcast through the rain window, ambient otherwise.
+        float target;
+        if (forcedWeather >= 0) {
+            target = forcedWeather == Protocol.WEATHER_CLEAR ? 0.05f : 1f;
+        } else if (rainStartTick < 0 || worldTicks < rainStartTick - CLOUD_LEAD_TICKS) {
+            target = ambientClouds;
+        } else if (worldTicks < rainStartTick) {
+            float f = 1f - (float) (rainStartTick - worldTicks) / CLOUD_LEAD_TICKS;
+            target = ambientClouds + (1f - ambientClouds) * f;
+        } else if (worldTicks < rainEndTick) {
+            target = 1f;
+        } else if (worldTicks < rainEndTick + CLOUD_TAIL_TICKS) {
+            float f = (float) (worldTicks - rainEndTick) / CLOUD_TAIL_TICKS;
+            target = 1f + (ambientClouds - 1f) * f;
+        } else {
+            target = ambientClouds;
+        }
+        cloudCover += (target - cloudCover) * 0.08f;
+
+        if (tickCount % 40 != 0) return;
+        for (ClientConn c : clients) {
+            if (!c.joined) continue; // pre-login: no frames before HELLO_ACK
+            c.pushWeather();
+            c.pushTime();
+            c.pushClouds();
+        }
+    }
     private final String authServer; // e.g. http://localhost:8370
     private final String serverId;   // matches the id clients register join-intents with
-    private final List<ClientConn> clients = new CopyOnWriteArrayList<>();
+    final List<ClientConn> clients = new CopyOnWriteArrayList<>();
     /** Serializes join announcements so every pair of players learns about
      *  each other exactly once (no duplicate JOINs from racing handshakes). */
     private final Object joinLock = new Object();
     private final java.util.Set<Thread> clientThreads = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** Chunk gen+encode pool: keeps terrain generation (up to ~15 Perlin
+     *  octaves/column) and deflate OFF the per-connection reader threads,
+     *  which used to stall for whole view-distance squares on every border
+     *  crossing. Two threads is enough to overlap gen with I/O without
+     *  adding load spikes; the queue is bounded and overflow SKIPS the
+     *  chunk (it stays in the connection's unsent set and the next border
+     *  crossing resubmits it) rather than blocking the caller. Core
+     *  threads time out so the integrated server pays nothing at idle. */
+    private final java.util.concurrent.ThreadPoolExecutor chunkStreamPool =
+            new java.util.concurrent.ThreadPoolExecutor(
+                    2, 2, 30L, java.util.concurrent.TimeUnit.SECONDS,
+                    new java.util.concurrent.LinkedBlockingQueue<>(512),
+                    r -> {
+                        Thread t = new Thread(r, "chunk-stream");
+                        t.setDaemon(true);
+                        return t;
+                    });
+    { chunkStreamPool.allowCoreThreadTimeOut(true); } // idle threads exit (integrated server)
     /** Chunks whose saved water was already scheduled — scan once, not per client. */
     private volatile boolean running = true;
     private ServerSocket listener;
-    private PluginManager plugins; // null = vanilla (integrated server)
+    PluginManager plugins; // null = vanilla (integrated server)
     /** "/..." command routing. Always live — plugins hook it via the API. */
-    private final CommandManager commandManager = new CommandManager();
+    final CommandManagerImpl commandManager = new CommandManagerImpl();
     /** 20 Hz plugin task scheduler, ticked from the sim loop. */
-    private final Scheduler scheduler = new Scheduler();
+    final SchedulerImpl scheduler = new SchedulerImpl();
     private final LiquidSimulator waterSim;
     private final FallingBlockSimulator fallSim;
     private Thread simThread;
     /** Active falling-block entities, keyed by packed column position. */
-    private final java.util.Map<Integer, FallingBlockEntity> fallingEntities
+    final java.util.Map<Integer, FallingBlockEntity> fallingEntities
             = new java.util.concurrent.ConcurrentHashMap<>();
     /** Active ground drops, keyed by entityId. Same cross-thread pattern
      *  as fallingEntities: reader threads spawn, the sim thread ticks. */
@@ -142,6 +287,12 @@ public class GameServer {
     /** saveDir != null: singleplayer per-world save directory.
      *  saveDir == null: default ./world (dedicated server). */
     public GameServer(long seed, boolean onlineMode, String authServer, String serverId, java.io.File saveDir) {
+        // Core items register FIRST, before any plugin loads: plugin items
+        // (ComputerPlugin's "computer", ...) auto-assign after book/potion,
+        // so core ids stay stable (book=1, potion=2) on every server —
+        // dedicated and integrated agree, and clients switching between
+        // them see a consistent registry. Idempotent; start() re-checks.
+        ServerItems.registerAll();
         this.world = saveDir != null ? new World(seed, saveDir) : new World(seed);
         this.saveDir = saveDir;
         this.onlineMode = onlineMode;
@@ -191,12 +342,105 @@ public class GameServer {
             for (Plugin p : list) sb.append(' ').append(p.getName());
             sender.sendMessage(sb.toString());
         });
+
+        // Built-in: item testing for the item-stack system. Materials are
+        // "book", "potion", ... (items.json) or "block:<blockname>" (every
+        // registered block has a block item); a bare block name also works.
+        commandManager.register("give", "give yourself an item: /give <material> [count]", (sender, args) -> {
+            PlayerEntity e = sender.getEntity();
+            if (e == null) { sender.sendMessage("Not spawned yet."); return; }
+            if (e.gameMode != net.openvoxel.engine.net.Protocol.MODE_CREATIVE) {
+                sender.sendMessage("Survival: /give is disabled on this server.");
+                return;
+            }
+            if (args.length < 1) {
+                sender.sendMessage("Usage: /give <material> [count]  (e.g. /give book 3, /give block:stone 64)");
+                return;
+            }
+            Material mat = Material.byName(args[0]);
+            if (mat == null) mat = Material.byName("block:" + args[0].toLowerCase(java.util.Locale.ROOT));
+            if (mat == null) {
+                sender.sendMessage("Unknown material: " + args[0]);
+                return;
+            }
+            int count = 1;
+            if (args.length > 1) {
+                try { count = Math.max(1, Math.min(512, Integer.parseInt(args[1]))); }
+                catch (NumberFormatException ex) { sender.sendMessage("Bad count: " + args[1]); return; }
+            }
+            ItemStack stack = ItemFactory.create(mat).count(count).build();
+            int leftover = e.inventory().add(stack);
+            if (leftover > 0) {
+                // No room: toss the overflow at the player's feet (same path
+                // as any world drop — pickupDelay lets the inventory settle).
+                spawnDrop(ItemFactory.create(mat).count(leftover).build(),
+                        e.position.x, e.position.y, e.position.z, 0, 1.5, 0);
+                sender.sendMessage("Gave " + (count - leftover) + "x " + mat.itemName()
+                        + " (dropped " + leftover + " — inventory full)");
+            } else {
+                sender.sendMessage("Gave " + count + "x " + mat.itemName());
+            }
+        });
+
+        // Built-in: game mode self-service. There is no op/permission
+        // system yet, so the authority line is the server default: on a
+        // survival server the command is locked for everyone (the wire
+        // gate holds no matter what); on a creative server it's a
+        // playstyle toggle (creative is already the default there).
+        commandManager.register("gamemode", "set your game mode: /gamemode <survival|creative>", (sender, args) -> {
+            if (defaultGameMode != net.openvoxel.engine.net.Protocol.MODE_CREATIVE) {
+                sender.sendMessage("Gamemode is locked on this survival server.");
+                return;
+            }
+            if (args.length < 1) {
+                sender.sendMessage("Usage: /gamemode <survival|creative>");
+                return;
+            }
+            int mode;
+            if (args[0].equalsIgnoreCase("creative")) mode = net.openvoxel.engine.net.Protocol.MODE_CREATIVE;
+            else if (args[0].equalsIgnoreCase("survival")) mode = net.openvoxel.engine.net.Protocol.MODE_SURVIVAL;
+            else { sender.sendMessage("Unknown mode: " + args[0]); return; }
+            sender.setGameMode(mode);
+            sender.sendMessage("Game mode set to " + args[0].toLowerCase(java.util.Locale.ROOT) + ".");
+        });
+
+        // Built-in: weather control (testing/admin). Forces the form for
+        // everyone; "auto" returns to the random cycle. Creative-gated so
+        // survival players can't hold the world hostage to weather.
+        commandManager.register("weather", "world weather: /weather <clear|rain|snow|auto>", (sender, args) -> {
+            PlayerEntity e = sender.getEntity();
+            if (e == null) { sender.sendMessage("Not spawned yet."); return; }
+            if (e.gameMode != net.openvoxel.engine.net.Protocol.MODE_CREATIVE) {
+                sender.sendMessage("Survival: /weather is disabled on this server.");
+                return;
+            }
+            if (args.length < 1) {
+                sender.sendMessage("Usage: /weather <clear|rain|snow|auto>");
+                return;
+            }
+            String m = args[0].toLowerCase(java.util.Locale.ROOT);
+            int w;
+            switch (m) {
+                case "clear": w = Protocol.WEATHER_CLEAR; break;
+                case "rain": w = Protocol.WEATHER_RAIN; break;
+                case "snow": w = Protocol.WEATHER_SNOW; break;
+                case "auto": w = -1; break;
+                default: sender.sendMessage("Unknown weather: " + args[0]); return;
+            }
+            forcedWeather = w;
+            sender.sendMessage(w < 0 ? "Weather: auto cycle."
+                    : "Weather forced to " + m + " (use /weather auto to resume the cycle).");
+        });
     }
 
     /** The plugin-facing API. Used by ServerMain to load plugins. */
-    public ServerInterface pluginApi() { return pluginApi; }
+    public Server pluginApi() { return pluginApi; }
 
     public void start(int port) throws IOException {
+        // Item registry must be populated before world load: persisted
+        // stacks (player inventories, container contents, drops) resolve
+        // their materials by id/name during NBT reads.
+        ServerItems.registerAll(); // v12: items live in code, server-owned
         world.loadEntities(); // returning players resume from their entity
         // Drops persisted with the world rejoin the sim, so their despawn
         // timers and pickup keep working across a restart.
@@ -230,6 +474,7 @@ public class GameServer {
                 tickHealth();
                 tickInventorySync();
                 scheduler.tick();
+                tickWeather(ticks);
             } catch (Throwable t) {
                 System.err.println("[water-sim] tick failed (sim stays alive):");
                 t.printStackTrace();
@@ -272,7 +517,7 @@ public class GameServer {
                 commandManager.unregisterAll(p);
                 scheduler.cancelAll(p);
             }
-            plugins.disableAll();
+            ((PluginManagerImpl) plugins).disableAll();
         }
         scheduler.shutdown(); // stop the plugin async pool
         try { if (listener != null) listener.close(); } catch (IOException ignored) {}
@@ -285,7 +530,12 @@ public class GameServer {
         for (Thread ct : clientThreads) {
             try { ct.join(1000); } catch (InterruptedException ignored) {}
         }
+        // Drop in-flight chunk gen/encode tasks before the final save.
+        chunkStreamPool.shutdownNow();
         world.save();
+        // Release the world's persistent save handles (SaveManager keeps one
+        // read + one write RandomAccessFile open for its lifetime).
+        world.close();
     }
 
     private void acceptLoop() {
@@ -408,40 +658,170 @@ public class GameServer {
 
     // ---------- chunk streaming ----------
 
-    /** Sends all chunks within VIEW_DISTANCE of (ccx, ccz) that the client hasn't got. */
-    private int streamChunksAround(ClientConn conn, int ccx, int ccz) throws IOException {
-        int sent = 0;
-        for (int dz = -VIEW_DISTANCE; dz <= VIEW_DISTANCE; dz++) {
-            for (int dx = -VIEW_DISTANCE; dx <= VIEW_DISTANCE; dx++) {
-                int cx = ccx + dx, cz = ccz + dz;
-                if (conn.hasChunk(cx, cz)) continue;
-                boolean isNew = world.getChunkIfLoaded(cx, cz) == null;
-                Chunk chunk;
-                try {
-                    chunk = world.getChunk(cx, cz);
-                } catch (RuntimeException t) {
-                    // A corrupt/unreadable saved chunk must degrade to fresh
-                    // terrain for THIS chunk — never kill the connection
-                    // (that dropped the client to a "fresh world" screen and
-                    // masked the real save problem).
-                    System.err.println("[server] chunk " + cx + "," + cz
-                            + " failed to load, regenerating: " + t.getMessage());
-                    continue;
-                }
-                if (isNew && plugins != null) {
-        plugins.post(new ChunkLoadEvent(cx, cz));
-                }
-                conn.sendChunk(cx, cz, chunk);
-                sent++;
+    /** Full-square stream: rebuilds the connection's unsent set as
+     *  (square around ccx,ccz) minus sentChunks and submits it. Used on
+     *  join, SET_RENDER_DISTANCE and multi-chunk jumps (teleport/respawn)
+     *  where the incremental edge math doesn't apply. Returns the number
+     *  of chunks SUBMITTED to the pool (not yet sent — sends are async). */
+    private int streamChunksAround(ClientConn conn, int ccx, int ccz) {
+        final int vd = conn.viewDistance;
+        conn.unsent.clear();
+        for (int dz = -vd; dz <= vd; dz++) {
+            for (int dx = -vd; dx <= vd; dx++) {
+                long k = ChunkKey.key(ccx + dx, ccz + dz);
+                if (!conn.sentChunks.contains(k)) conn.unsent.add(k);
             }
         }
-        return sent;
+        return submitUnsent(conn);
     }
 
+    /** Border crossing by ±1 chunk: streams only the entering edge strips
+     *  (the chunks in the new square that weren't in the previous one)
+     *  instead of rescanning the whole (2vd+1)² square. Chunks that left
+     *  the square drop out of the unsent set; previously skipped/rejected
+     *  chunks are still in it, so every crossing retries them. */
+    private int streamEdgeStrips(ClientConn conn, int ccx, int ccz, int pcx, int pcz) {
+        final int vd = conn.viewDistance;
+        // Entering strips: the far column/row of the new square.
+        if (ccx != pcx) {
+            int ex = ccx + (ccx > pcx ? vd : -vd);
+            for (int dz = -vd; dz <= vd; dz++) addUnsent(conn, ex, ccz + dz);
+        }
+        if (ccz != pcz) {
+            int ez = ccz + (ccz > pcz ? vd : -vd);
+            for (int dx = -vd; dx <= vd; dx++) addUnsent(conn, ccx + dx, ez);
+        }
+        // Leaving strips: the far column/row of the OLD square — no longer
+        // candidates (pruneSentChunks forgets them from sentChunks when
+        // they fall out of the client's unload range).
+        if (ccx != pcx) {
+            int lx = pcx + (ccx > pcx ? -vd : vd);
+            for (int dz = -vd; dz <= vd; dz++) conn.unsent.remove(ChunkKey.key(lx, pcz + dz));
+        }
+        if (ccz != pcz) {
+            int lz = pcz + (ccz > pcz ? -vd : vd);
+            for (int dx = -vd; dx <= vd; dx++) conn.unsent.remove(ChunkKey.key(pcx + dx, lz));
+        }
+        return submitUnsent(conn);
+    }
+
+    /** Adds a chunk to the unsent set unless the client already has it. */
+    private static void addUnsent(ClientConn conn, int cx, int cz) {
+        long k = ChunkKey.key(cx, cz);
+        if (!conn.sentChunks.contains(k)) conn.unsent.add(k);
+    }
+
+    /** Border-crossing dispatch: ±1 crossings stream only the entering edge
+     *  strips; anything else (first crossing after join, teleport, respawn
+     *  jump) falls back to the full square. Long math: chunk coords near
+     *  the int extremes would overflow the difference. */
+    private void onChunkCrossing(ClientConn conn, int ccx, int ccz, int pcx, int pcz) {
+        if (pcx == Integer.MIN_VALUE || pcz == Integer.MIN_VALUE
+                || Math.abs((long) ccx - pcx) > 1 || Math.abs((long) ccz - pcz) > 1) {
+            streamChunksAround(conn, ccx, ccz);
+        } else {
+            streamEdgeStrips(conn, ccx, ccz, pcx, pcz);
+        }
+    }
+
+    /** Submits every unsent, not-in-flight chunk to the pool. Weakly
+     *  consistent iteration is fine: the set is only ever drained by this
+     *  method and the tasks themselves, and a missed entry is retried by
+     *  the next crossing. */
+    private int submitUnsent(ClientConn conn) {
+        int submitted = 0;
+        for (Long k : conn.unsent) {
+            if (conn.sentChunks.contains(k)) {
+                conn.unsent.remove(k); // sent while we iterated
+                continue;
+            }
+            if (conn.pendingChunks.contains(k)) continue; // in flight
+            submitChunkStream(conn, (int) (k >> 32), (int) (long) k);
+            submitted++;
+        }
+        return submitted;
+    }
+
+    /** Registers a chunk as in-flight and hands gen+encode to the pool.
+     *  The pendingChunks registration happens BEFORE execute() so a
+     *  BLOCK_UPDATE racing the submission is deferred behind the chunk
+     *  frame (see ClientConn.sendBlockUpdate). If the pool rejects the
+     *  task (saturated queue / shutdown), the registration is rolled back
+     *  and the chunk stays in the unsent set for the next crossing. */
+    private void submitChunkStream(ClientConn conn, int cx, int cz) {
+        long key = ChunkKey.key(cx, cz);
+        conn.pendingChunks.add(key);
+        boolean ok = false;
+        try {
+            chunkStreamPool.execute(() -> genAndSendChunk(conn, cx, cz, key));
+            ok = true;
+        } finally {
+            if (!ok) {
+                synchronized (conn.streamLock) {
+                    conn.pendingChunks.remove(key);
+                    flushHeldUpdates(conn, key);
+                }
+            }
+        }
+    }
+
+    /** Pool task: loads/generates the chunk, encodes + deflates it with the
+     *  connection's reused buffers, then queues the frame. The queue +
+     *  bookkeeping + held-update flush happen atomically under the
+     *  connection's streamLock so block updates can never jump the queue
+     *  ahead of the chunk they belong to (a chunk frame contains the
+     *  pre-edit state and would overwrite a newer edit). */
+    private void genAndSendChunk(ClientConn conn, int cx, int cz, long key) {
+        try {
+            boolean isNew = world.getChunkIfLoaded(cx, cz) == null;
+            Chunk chunk;
+            try {
+                chunk = world.getChunk(cx, cz); // load/generate off the reader thread
+            } catch (RuntimeException t) {
+                // A corrupt/unreadable saved chunk must degrade gracefully —
+                // never kill the connection (that dropped the client to a
+                // "fresh world" screen and masked the real save problem).
+                // The chunk stays in the unsent set; the next border
+                // crossing retries it.
+                System.err.println("[server] chunk " + cx + "," + cz
+                        + " failed to load, skipping (retried on next crossing): "
+                        + t.getMessage());
+                return;
+            }
+            if (isNew && plugins != null) {
+                plugins.post(new ChunkLoadEvent(cx, cz));
+            }
+            byte[] frame = conn.buildChunkFrame(cx, cz, chunk);
+            synchronized (conn.streamLock) {
+                conn.send(frame); // chunk first...
+                conn.sentChunks.add(key);
+                conn.pendingChunks.remove(key);
+                flushHeldUpdates(conn, key); // ...then its held updates
+            }
+            conn.unsent.remove(key);
+        } catch (Throwable t) {
+            // Never kill the pool thread. The chunk stays in the unsent set
+            // and is retried on the next border crossing.
+            synchronized (conn.streamLock) {
+                conn.pendingChunks.remove(key);
+                flushHeldUpdates(conn, key);
+            }
+            System.err.println("[server] chunk stream failed for " + cx + "," + cz + ": " + t);
+        }
+    }
+
+    /** Drains updates held while a chunk was in flight. Caller holds
+     *  streamLock. */
+    private static void flushHeldUpdates(ClientConn conn, long key) {
+        java.util.List<byte[]> held = conn.heldUpdates.remove(key);
+        if (held != null) {
+            for (byte[] f : held) conn.send(f);
+        }
+    }
 
     /** Single authoritative edit path: write, broadcast, reschedule liquids.
      *  Used by both the SET_BLOCK handler and the plugin API. */
-    private void applyEdit(int x, int y, int z, long state) {
+    void applyEdit(int x, int y, int z, long state) {
         if (y < 0 || y >= Chunk.HEIGHT) return;
         world.setBlock(x, y, z, new AbstractBlock(state));
         broadcastBlockUpdate(x, y, z, state);
@@ -452,8 +832,14 @@ public class GameServer {
     private void broadcastBlockUpdate(int x, int y, int z, long state) {
         byte[] frame = new Protocol.PayloadWriter().id(Protocol.BLOCK_UPDATE)
                 .i32(x).i32(y).i32(z).i64(state).toArray();
+        // Per-connection ordering guard: if this chunk's full CHUNK frame is
+        // still being generated/encoded for a client, the update is HELD until
+        // the frame is queued — otherwise the (older) chunk data would land
+        // after the edit and overwrite it on the client.
+        long chunkKey = ChunkKey.key(Math.floorDiv(x, Chunk.SIZE), Math.floorDiv(z, Chunk.SIZE));
         for (ClientConn c : clients) {
-            c.send(frame); // queued; a dead/slow client drops itself, never stalls others
+            if (!c.joined) continue; // pre-login: the join snapshot carries current blocks
+            c.sendBlockUpdate(chunkKey, frame); // queued; a dead/slow client drops itself, never stalls others
         }
     }
 
@@ -498,18 +884,26 @@ public class GameServer {
                         .f64(ent.velocity.x).f64(ent.velocity.y).f64(ent.velocity.z)
                         .i64(f.state)
                         .toArray();
-                for (ClientConn c : clients) c.send(frame);
+                broadcastToJoined(frame);
 
                 // Re-evaluate the column: a block resting on the one that
                 // just started falling may now fall too.
                 fallSim.scheduleAround(f.x, f.y, f.z);
-                // The entire column above the source may lose support —
-                // schedule every falling block directly above so cascades work.
-                for (int cy = f.y + 1; cy < Chunk.HEIGHT; cy++) {
-                    long st = world.getState(f.x, cy, f.z);
+                // Everything stacked ABOVE the source (along +up) may lose
+                // support too - schedule the whole run so cascades work.
+                // (planet branch: world.planet().upAt(f.x + 0.5, f.y + 0.5, f.z + 0.5))
+                org.joml.Vector3d sup = new org.joml.Vector3d(0, 1, 0);
+                double sax = Math.abs(sup.x), say = Math.abs(sup.y), saz = Math.abs(sup.z);
+                int sUpAxis = (sax >= say && sax >= saz) ? 0 : (say >= saz ? 1 : 2);
+                int sUpSign = sup.get(sUpAxis) >= 0 ? 1 : -1;
+                int[] stack = {f.x, f.y, f.z};
+                for (int n = 0; n < Chunk.HEIGHT; n++) {
+                    stack[sUpAxis] += sUpSign;
+                    if (stack[1] < 0 || stack[1] >= Chunk.HEIGHT) break;
+                    long st = world.getState(stack[0], stack[1], stack[2]);
                     if (!BlockType.fromId(
                             BlockState.typeId(st)).isFallingBlock()) break;
-                    fallSim.schedule(f.x, cy, f.z);
+                    fallSim.schedule(stack[0], stack[1], stack[2]);
                 }
             }
         }
@@ -520,14 +914,25 @@ public class GameServer {
                 = fallingEntities.entrySet().iterator();
         while (it.hasNext()) {
             FallingBlockEntity ent = it.next().getValue();
+            // (planet branch: refresh ent.up from world.planet().upAt(...) here)
+            org.joml.Vector3d upv = new org.joml.Vector3d(0, 1, 0);
             ent.tick();
             int bx = (int) Math.floor(ent.position.x);
             int by = (int) Math.floor(ent.position.y);
             int bz = (int) Math.floor(ent.position.z);
-            // Landing: the entity's Y has reached the block cell below a solid
-            // block (or hit the floor).
-             if (by < 0 || BlockType.fromId(
-                     BlockState.typeId(world.getState(bx, by - 1, bz))).isSolid()) {
+            // Landing: the cell one step along the planet's -up is solid (or
+            // out of the world). "Down" is -up, not world -Y: on a side face
+            // a Y-only check never fires and the block falls straight
+            // through the planet.
+            double uax = Math.abs(upv.x), uay = Math.abs(upv.y), uaz = Math.abs(upv.z);
+            int upAxis = (uax >= uay && uax >= uaz) ? 0 : (uay >= uaz ? 1 : 2);
+            int upSign = upv.get(upAxis) >= 0 ? 1 : -1;
+            int[] belowCell = {bx, by, bz};
+            belowCell[upAxis] -= upSign;
+            boolean belowOutOfWorld = belowCell[1] < 0 || belowCell[1] >= Chunk.HEIGHT;
+            if (belowOutOfWorld || BlockType.fromId(
+                    BlockState.typeId(world.getState(
+                            belowCell[0], belowCell[1], belowCell[2]))).isSolid()) {
                 // The ride is becoming a solid block: put passengers down first.
                 if (ent.isVehicle()) {
                     for (Entity p
@@ -547,7 +952,7 @@ public class GameServer {
                 // the BLOCK_UPDATE that replaces it visually).
                 byte[] frame = new Protocol.PayloadWriter().id(Protocol.ENTITY_REMOVE)
                         .i32(ent.entityId).toArray();
-                for (ClientConn c : clients) c.send(frame);
+                broadcastToJoined(frame);
 
                 // Neighbors re-evaluate.
                 fallSim.scheduleAround(bx, landY, bz);
@@ -586,7 +991,7 @@ public class GameServer {
     }
 
     /** Player-initiated drop (click-drop, cursor return): spawned at the
-     *  eye (~1.5 up) and thrown along the view — 3 blocks/s horizontal,
+     *  eye (~1.5 up) and thrown along the view — 5.5 blocks/s horizontal,
      *  1.5 up, MC-style "thrown from hands". The horizontal direction
      *  reuses the engine's look vector (InputHandler.pickBlockFromCamera). */
     private ItemEntity dropFromPlayer(ClientConn c, ItemStack stack) {
@@ -597,7 +1002,12 @@ public class GameServer {
         double ez = c.hasPos ? c.pz : pe.position.z;
         double yawRad = Math.toRadians(c.yaw);
         return spawnDrop(stack, ex, ey, ez,
-                Math.sin(yawRad) * 3.0, 1.5, -Math.cos(yawRad) * 3.0);
+                // Wire yaw is -camera.yaw (remote-render convention), and the
+                // camera look vector is (sin cy, -cos cy) — so with cy = -c.yaw
+                // the horizontal toss is (-sin(c.yaw), -cos(c.yaw)).
+                // 5.5 horizontal lands ~2.2 blocks out (flight ~0.4s at
+                // gravity 26) — one block further than the old 3.0 toss.
+                -Math.sin(yawRad) * 5.5, 1.5, -Math.cos(yawRad) * 5.5);
     }
 
     /** ENTITY_SPAWN (type ITEM) carrying the stack — clients render the
@@ -617,7 +1027,7 @@ public class GameServer {
                     .f64(ent.velocity.x).f64(ent.velocity.y).f64(ent.velocity.z)
                     .bytes(bos.toByteArray())
                     .toArray();
-            for (ClientConn c : clients) c.send(frame);
+            broadcastToJoined(frame);
         } catch (IOException e) {
             throw new RuntimeException(e); // ByteArrayOutputStream can't fail
         }
@@ -631,7 +1041,7 @@ public class GameServer {
         if (pm != null) pm.post(new EntityDespawnEvent(ent));
         byte[] frame = new Protocol.PayloadWriter().id(Protocol.ENTITY_REMOVE)
                 .i32(ent.entityId).toArray();
-        for (ClientConn c : clients) c.send(frame);
+        broadcastToJoined(frame);
     }
 
     /** Respawns an already-removed drop with a fresh entity id, keeping
@@ -722,6 +1132,11 @@ public class GameServer {
                 double dy = Math.abs(pe.position.y - ent.position.y);
                 double dz = Math.abs(pe.position.z - ent.position.z);
                 if (Math.max(dx, dz) > 1.2 || dy > 2.0) continue;
+                if (plugins != null && c.pluginPlayer != null) {
+                    ItemPickupEvent pe2 = new ItemPickupEvent(c.pluginPlayer, ent);
+                    plugins.post(pe2);
+                    if (pe2.isCancelled()) continue; // stays on the ground
+                }
                 int left = pe.inventory().add(ent.stack());
                 if (left == ent.stack().count()) continue; // full: try the next player
                 if (left > 0) {
@@ -820,7 +1235,7 @@ public class GameServer {
     }
 
     /** Chat broadcast. sender null = system/server message. */
-    private void broadcastChat(String sender, String message) {
+    void broadcastChat(String sender, String message) {
         byte[] frame = new Protocol.PayloadWriter().id(Protocol.CHAT)
                 .utf(sender == null ? "" : sender).utf(message).toArray();
         for (ClientConn c : clients) {
@@ -832,6 +1247,18 @@ public class GameServer {
             c.send(frame);
         }
         System.out.println("[chat] " + (sender == null ? "" : sender + ": ") + message);
+    }
+
+    /** Broadcast to every LOGGED-IN client. A connection mid-login must not
+     *  receive any frame before its HELLO_ACK: the client reads the FIRST
+     *  frame as the handshake response, and a sim-thread broadcast (entity
+     *  spawn/remove/velocity, block update, weather/time/clouds) landing in
+     *  the outbox ahead of the ack breaks the join ("unexpected handshake
+     *  response 15"). Login completes only at HELLO_CONFIRM; broadcastChat
+     *  and broadcastToOthers have always gated on joined for exactly this
+     *  reason — every other broadcast must too. */
+    private void broadcastToJoined(byte[] frame) {
+        for (ClientConn c : clients) if (c.joined) c.send(frame);
     }
 
     /** Hands relay (v10): remote clients render held items from
@@ -948,7 +1375,7 @@ public class GameServer {
     }
 
     /** Plugin API damage entry (no owning connection unless it's a player). */
-    private void damageFromApi(Entity ent, float amount,
+    void damageFromApi(Entity ent, float amount,
                                EntityDamageEvent.Cause cause) {
         ClientConn owner = null;
         for (ClientConn c : clients) {
@@ -958,115 +1385,17 @@ public class GameServer {
     }
 
     /** Plugin view of this server. */
-    private final ServerInterface pluginApi = new ServerInterface() {
-        @Override public java.util.List<Player> getOnlinePlayers() {
-            java.util.List<Player> list = new java.util.ArrayList<>();
-            for (ClientConn c : clients) {
-                Player p = c.pluginPlayer();
-                if (p != null) list.add(p);
-            }
-            return list;
-        }
-        @Override public Player getPlayer(String username) {
-            for (ClientConn c : clients) {
-                Player p = c.pluginPlayer();
-                if (p != null && p.getName().equals(username)) return p;
-            }
-            return null;
-        }
-        @Override public long getBlock(int x, int y, int z) {
-            if (y < 0 || y >= Chunk.HEIGHT) return 0L;
-            return world.getBlock(x, y, z).getState();
-        }
-    @Override public void setBlock(int x, int y, int z, long state) {
-            applyEdit(x, y, z, state);
-        }
-        @Override public PluginManager getPluginManager() { return plugins; }
-        @Override public CommandManager getCommandManager() { return commandManager; }
-        @Override public Scheduler getScheduler() { return scheduler; }
-        @Override public long blockState(String typeName) {
-            for (BlockType t : BlockType.values()) {
-                if (t.name().equalsIgnoreCase(typeName)) {
-                    return BlockState.make(t.getId());
-                }
-            }
-            return -1L;
-        }
-        @Override public String blockName(long state) {
-            int id = BlockState.typeId(state);
-            if (id == BlockType.AIR.getId()) return null;
-            return BlockType.fromId(id).name().toLowerCase();
-        }
-        @Override public void broadcast(String message) {
-            broadcastChat(null, message);
-
-        }
-        @Override public void kickPlayer(Player player, String reason) {
-            for (ClientConn c : clients) {
-                Player p = c.pluginPlayer();
-                if (p == player) { c.kick(reason); return; }
-            }
-        }
-        @Override public Entity getEntity(int entityId) {
-            for (Entity e : world.entities()) {
-                if (e.entityId == entityId) return e;
-            }
-            return null;
-        }
-        @Override public void damage(Entity entity, float amount,
-                                     EntityDamageEvent.Cause cause) {
-            if (entity != null && amount > 0f && !entity.dead) {
-                damageFromApi(entity, amount, cause);
-            }
-        }
-        @Override public boolean mount(Entity passenger, Entity vehicle) {
-            return GameServer.this.mount(passenger, vehicle);
-        }
-
-        @Override public void dismount(Entity passenger) {
-            GameServer.this.dismount(passenger);
-        }
-
-        @Override public void setSitting(Entity entity, boolean sitting) {
-            GameServer.this.setSitting(entity, sitting);
-        }
-
-        @Override public Entity spawnFallingBlock(int x, int y, int z, long blockState) {
-            if (y < 0 || y >= Chunk.HEIGHT) return null;
-            FallingBlockEntity ent =
-                    new FallingBlockEntity(blockState);
-            ent.position.set(x + 0.5, y + 0.5, z + 0.5);
-            wireFallingEntity(ent);
-            PluginManager pm = plugins;
-            if (pm != null) {
-                EntitySpawnEvent spawn = new EntitySpawnEvent(ent);
-                pm.post(spawn);
-                if (spawn.isCancelled()) return null;
-            }
-            world.addEntity(ent);
-            fallingEntities.put(ent.entityId, ent);
-            byte[] frame = new Protocol.PayloadWriter().id(Protocol.ENTITY_SPAWN)
-                    .i32(ent.entityId)
-                    .u8(1) // EntityType.FALLING_BLOCK
-                    .f64(ent.position.x).f64(ent.position.y).f64(ent.position.z)
-                    .f64(ent.velocity.x).f64(ent.velocity.y).f64(ent.velocity.z)
-                    .i64(blockState)
-                    .toArray();
-            for (ClientConn c : clients) c.send(frame);
-            return ent;
-        }
-        @Override public boolean isOnlineMode() { return onlineMode; }
-    };
+    private final Server pluginApi = new ServerImpl(this);
 
     /** Wires a falling entity so plugin velocity changes (thrown blocks)
      *  hit the wire immediately; clients integrate the new trajectory. */
-    private void wireFallingEntity(FallingBlockEntity ent) {
+    void wireFallingEntity(FallingBlockEntity ent) {
         ent.velocitySink = e -> {
             byte[] frame = new Protocol.PayloadWriter().id(Protocol.ENTITY_VELOCITY)
                     .i32(e.entityId)
                     .f64(e.velocity.x).f64(e.velocity.y).f64(e.velocity.z)
                     .toArray();
-            for (ClientConn c : clients) c.send(frame);
+            broadcastToJoined(frame);
         };
     }
 
@@ -1123,7 +1452,7 @@ public class GameServer {
     /** Poison pill: a connection's writer writes everything queued before it, then closes. */
     private static final byte[] CLOSE = new byte[0];
 
-    private class ClientConn implements Runnable {
+    class ClientConn implements Runnable {
         private static final int OUTBOX_CAP = 512;
 
         final Socket socket;
@@ -1133,22 +1462,61 @@ public class GameServer {
          *  so a slow client only ever blocks its own threads, never a broadcast. */
         private final java.util.concurrent.BlockingQueue<byte[]> outbox =
                 new java.util.concurrent.LinkedBlockingQueue<>(OUTBOX_CAP);
-        private final java.util.Set<Long> sentChunks = new java.util.HashSet<>();
+        /** Chunks this client has been sent. Concurrent: pool threads add on
+         *  chunk-frame completion, the reader thread prunes on crossings. */
+        private final java.util.Set<Long> sentChunks = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        /** Chunks inside the current stream square that still need sending
+         *  (never sent, or a previous submission was skipped/rejected). */
+        final java.util.Set<Long> unsent = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        /** Chunks submitted to the stream pool whose frame isn't queued yet.
+         *  Registered before submission so racing BLOCK_UPDATEs defer. */
+        final java.util.Set<Long> pendingChunks = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        /** BLOCK_UPDATEs held while their chunk's frame is in flight, keyed
+         *  by chunk. Bounded by pendingChunks × edits-during-gen; a dead
+         *  writer force-closes the connection, so nothing grows forever. */
+        private final java.util.Map<Long, java.util.List<byte[]>> heldUpdates =
+                new java.util.concurrent.ConcurrentHashMap<>();
+        /** Guards the pendingChunks/heldUpdates transition in the stream
+         *  tasks (queue chunk frame → mark sent → flush held updates) so a
+         *  block update can never be queued between the frame and its
+         *  bookkeeping. */
+        final Object streamLock = new Object();
+        /** Reused chunk deflater + grown compression scratch. Two pool
+         *  threads can serve one connection, hence the synchronization. */
+        private final Deflater chunkDeflater = new Deflater();
+        private byte[] chunkCompBuf;
+
+    /** Client's effective render distance (SET_RENDER_DISTANCE, clamped to
+     *  2..VIEW_DISTANCE). Defaults to VIEW_DISTANCE until the client speaks —
+     *  pre-feature clients behave exactly as before. */
+    volatile int viewDistance = VIEW_DISTANCE;
         private String username = "?";
         private String uuid = "?";
-    private volatile Player pluginPlayer; // set after auth, before join fires
+    private volatile PlayerImpl pluginPlayer; // set after auth, before join fires
     /** Server-driven UI: id of the currently-open UI (0 = none).
      *  Increments per open so stale/forged client events never match. */
     private int openUiId;
     /** The open UI itself -- its holder is the only plugin that receives
      *  this connection's UI events. */
     private Ui openUi;
-        private volatile boolean joined;      // fully joined: participates in quit logging
+    volatile boolean joined;      // fully joined: participates in quit logging
+    /** v15 login state machine: false from accept until HELLO_CONFIRM is
+     *  read. While false, send() structurally refuses EVERY frame from ANY
+     *  thread — the only pre-login traffic is the handshake itself, via
+     *  sendHandshake() (HELLO_ACK, PONG, pre-login KICK). loggedIn=true
+     *  (login phase: join sequence flows, broadcasts still wait for
+     *  joined=true which flips when the world state is fully queued). */
+    volatile boolean loggedIn;
         volatile int lastChunkX = Integer.MIN_VALUE, lastChunkZ = Integer.MIN_VALUE;
         private volatile double px, py, pz;
         private volatile boolean hasPos;
         private volatile float yaw, pitch; // client view; used for remote rendering
         private volatile int poseFlags;    // Protocol.POSE_* bits from PLAYER_POS
+    /** Last state actually RELAYED to others: no-op heartbeats and
+     *  unchanged re-sends are dropped instead of broadcast. */
+    private double lastRelayX = Double.NEGATIVE_INFINITY, lastRelayY, lastRelayZ;
+    private float lastRelayYaw, lastRelayPitch;
+    private int lastRelayFlags = -1;
 
         // ---- server-authoritative health state (sim thread) ----
         /** Fractional damage carry — sub-1/tick liquids kill over time. */
@@ -1181,6 +1549,39 @@ public class GameServer {
         private int openWindowId;
         /** Block entity backing the open window (null when openWindowId == 0). */
         private ContainerBlockEntity openContainer;
+
+    /** Last weather state pushed to this client (-1 = nothing yet). The
+     *  sim thread re-samples each player's biome and pushes on change. */
+    int lastWeather = -1;
+
+    /** Push the weather for this player's column if it changed (sim
+     *  thread; 1-byte WEATHER frame, at most every 2 s). */
+    void pushWeather() {
+        if (!hasPos) return;
+        int w = weatherFor(px, pz);
+        if (w == lastWeather) return;
+        lastWeather = w;
+        if (joined) send(new Protocol.PayloadWriter().id(Protocol.WEATHER).u8(w).toArray());
+    }
+
+    int lastClouds = -1;
+
+    /** Push the world clock (sim thread; 4-byte TIME frame every 2 s).
+     *  Clients free-run at 20 tps between pushes, so this only corrects
+     *  drift — but it's what makes every player's sun/moon identical. */
+    void pushTime() {
+        if (joined) send(new Protocol.PayloadWriter().id(Protocol.TIME).u32(worldTicks).toArray());
+    }
+
+    /** Push sky cloud cover if it changed by ~2% (sim thread; 1-byte
+     *  CLOUDS frame). The eased cover ramps up BEFORE scheduled rain, so
+     *  heavy clouds telegraph the storm. */
+    void pushClouds() {
+        int u8 = Math.round(cloudCover * 255f);
+        if (u8 == lastClouds) return;
+        lastClouds = u8;
+        if (joined) send(new Protocol.PayloadWriter().id(Protocol.CLOUDS).u8(u8).toArray());
+    }
         /** Window ids increment so stale client packets never match a new window. */
         private int nextWindowId = 1;
         /** Coalesced full window-0 resync (set by the inventory dirty
@@ -1272,6 +1673,8 @@ public class GameServer {
          *  and appended. */
         private void sendInventorySync(int windowId, boolean full,
                                        java.util.Map<Integer, ItemStack> entries) {
+            PlayerEntity pe = playerEntity;
+            int hotbarSel = pe != null ? pe.hotbarSelection() : 0;
             Protocol.PayloadWriter w = new Protocol.PayloadWriter().id(Protocol.INVENTORY_SYNC)
                     .u8((windowId >> 8) & 0xff).u8(windowId & 0xff)
                     .u8(full ? 1 : 0)
@@ -1284,7 +1687,7 @@ public class GameServer {
                     StackIO.write(dout, e.getValue());
                 }
                 dout.flush();
-                send(w.bytes(bos.toByteArray()).toArray());
+                send(w.bytes(bos.toByteArray()).u8(hotbarSel).toArray());
             } catch (IOException e) {
                 throw new RuntimeException(e); // ByteArrayOutputStream can't fail
             }
@@ -1322,6 +1725,29 @@ public class GameServer {
         /** Full-window resync (join, window open, corrective, dirty flush). */
         void sendFullSync(int windowId) {
             sendInventorySync(windowId, true, fullWindowEntries(windowId));
+        }
+
+        /** v12: pushes the custom (non-block) material definitions so the
+         *  client can resolve the material ids in stacks that follow. */
+        private void sendItemRegistry() {
+            java.util.List<Material> customs = new java.util.ArrayList<>();
+            for (Material m : Material.all()) {
+                if (m.block() == null) customs.add(m);
+            }
+            Protocol.PayloadWriter w = new Protocol.PayloadWriter()
+                    .id(Protocol.ITEM_REGISTRY).u8(customs.size());
+            for (Material m : customs) {
+                w.i32(m.id()).utf(m.itemName())
+                        .utf(m.modelPath() != null ? m.modelPath() : "")
+                        .utf(m.texturePath() != null ? m.texturePath() : "")
+                        .i32(m.maxStack())
+                        .u8(m.behavior().ordinal())
+                        .utf(m.behaviorTarget() != null ? m.behaviorTarget() : "")
+                        .u8(m.animated() ? 1 : 0)
+                        .u8(m.tags().size());
+                for (String tag : m.tags()) w.utf(tag);
+            }
+            send(w.toArray());
         }
 
         /** Left click: pick up the whole stack / place the whole cursor /
@@ -1412,12 +1838,41 @@ public class GameServer {
             if (slot == null) return;
             ItemStack thrown = action == Protocol.CLICK_DROP ? slot : slot.copy();
             if (action == Protocol.CLICK_DROP_ONE) thrown.setCount(1);
+            if (plugins != null && pluginPlayer != null) {
+                ItemDropEvent de = new ItemDropEvent(pluginPlayer, thrown);
+                plugins.post(de);
+                if (de.isCancelled()) return; // slot untouched; delta heals the client
+            }
             if (dropFromPlayer(this, thrown) == null) return; // vetoed: slot stays
             if (action == Protocol.CLICK_DROP) {
                 putSlot(ref, null); // the drop entity owns the stack now
             } else {
                 slot.setCount(slot.count() - 1);
                 putSlot(ref, slot.count() > 0 ? slot : null);
+            }
+        }
+
+        /** Outside click (SLOT_OUTSIDE): throw the cursor stack into the
+         *  world along the player's view. CLICK_DROP = the whole stack,
+         *  CLICK_DROP_ONE = a single item (client maps left/right button).
+         *  A plugin veto (ItemDropEvent/EntitySpawnEvent) leaves the
+         *  cursor untouched; the delta heals the client either way. */
+        private void clickDropCursor(int action) {
+            if (cursorStack == null) return;
+            if (action != Protocol.CLICK_DROP && action != Protocol.CLICK_DROP_ONE) return;
+            ItemStack thrown = action == Protocol.CLICK_DROP ? cursorStack : cursorStack.copy();
+            if (action == Protocol.CLICK_DROP_ONE) thrown.setCount(1);
+            if (plugins != null && pluginPlayer != null) {
+                ItemDropEvent de = new ItemDropEvent(pluginPlayer, thrown);
+                plugins.post(de);
+                if (de.isCancelled()) return; // cursor untouched; delta heals
+            }
+            if (dropFromPlayer(this, thrown) == null) return; // vetoed: cursor stays
+            if (action == Protocol.CLICK_DROP) {
+                cursorStack = null; // the drop entity owns the stack now
+            } else {
+                cursorStack.setCount(cursorStack.count() - 1);
+                if (cursorStack.count() <= 0) cursorStack = null;
             }
         }
 
@@ -1429,13 +1884,54 @@ public class GameServer {
             PlayerEntity pe = playerEntity;
             if (!joined || pe == null || pe.dead) return;
             if (windowId != 0 && windowId != openWindowId) return; // stale/forged window id
+            ContainerBlockEntity be = null;
             if (windowId != 0) {
-                ContainerBlockEntity be = openContainer;
+                be = openContainer;
                 if (be == null || world.getBlockEntity(be.x, be.y, be.z) != be) {
                     // The container block is gone (broken while open).
                     closeContainerWindow(true);
                     return;
                 }
+            }
+            if (plugins != null && pluginPlayer != null) {
+                InventoryClickEvent ice = new InventoryClickEvent(pluginPlayer, windowId, slotId, action);
+                plugins.post(ice);
+                if (ice.isCancelled()) {
+                    sendFullSync(windowId); // heal the client's optimistic view
+                    return;
+                }
+            }
+            // Shared-container clicks serialize on the container's
+            // inventory: two players working one chest must never
+            // interleave a read-modify-write — that's how items get
+            // duplicated or lost.
+            if (be != null) {
+                synchronized (be.inventory()) { applySlotClick(windowId, slotId, action); }
+            } else {
+                applySlotClick(windowId, slotId, action);
+            }
+        }
+
+        /** The click itself (container lock already held when one is
+         *  involved). Resolve, mutate, delta-sync. */
+        private void applySlotClick(int windowId, int slotId, int action) {
+            PlayerEntity pe = playerEntity;
+            // Hand identity is compared across the click: a changed hand
+            // stack relays to the other clients, which render the held
+            // item (count-only mutations reuse the instance and change
+            // nothing visually).
+            ItemStack mainBefore = pe.mainHand(), offBefore = pe.offHand();
+            java.util.Map<Integer, ItemStack> touched = new java.util.LinkedHashMap<>();
+            if (slotId == Protocol.SLOT_OUTSIDE) {
+                // Clicked beyond the window with a stack on the cursor:
+                // throw it into the world. No slot resolves — only the
+                // cursor changes, which rides the delta below.
+                clickDropCursor(action);
+                if (pe.mainHand() != mainBefore || pe.offHand() != offBefore)
+                    broadcastHands(this);
+                touched.put(Protocol.SLOT_CURSOR, cursorStack);
+                sendInventorySync(windowId, false, touched);
+                return;
             }
             SlotRef ref = resolveSlot(windowId, slotId);
             if (ref == null) {
@@ -1443,12 +1939,6 @@ public class GameServer {
                 sendFullSync(windowId);
                 return;
             }
-            // Hand identity is compared across the click: a changed hand
-            // stack relays to the other clients, which render the held
-            // item (count-only mutations reuse the instance and change
-            // nothing visually).
-            ItemStack mainBefore = pe.mainHand(), offBefore = pe.offHand();
-            java.util.Map<Integer, ItemStack> touched = new java.util.LinkedHashMap<>();
             switch (action) {
                 case Protocol.CLICK_LEFT: clickLeft(ref); break;
                 case Protocol.CLICK_RIGHT: clickRight(ref); break;
@@ -1456,6 +1946,9 @@ public class GameServer {
                 case Protocol.CLICK_DROP:
                 case Protocol.CLICK_DROP_ONE:
                     clickDrop(action, ref);
+                    break;
+                case Protocol.CLICK_HOTBAR:
+                    clickHotbarSelect(windowId, ref, touched);
                     break;
                 default: break; // unknown action: same corrective delta
             }
@@ -1466,6 +1959,19 @@ public class GameServer {
             touched.put(slotId, getSlot(ref));
             touched.put(Protocol.SLOT_CURSOR, cursorStack);
             sendInventorySync(windowId, false, touched);
+        }
+
+        /** Hotbar wheel selection: pure pointer -- the player's selection
+         *  moves to the clicked hotbar row slot (40-49, window 0) and the
+         *  main hand reads through it. No stack moves; the new selection
+         *  rides the sync that always follows. */
+        private void clickHotbarSelect(int windowId, SlotRef ref,
+                                       java.util.Map<Integer, ItemStack> touched) {
+            PlayerEntity pe = playerEntity;
+            if (windowId != 0 || ref.inv == null || pe == null) return;
+            int slotId = ref.local;
+            if (slotId < 40 || slotId >= 50 || slotId >= pe.inventory().size()) return;
+            pe.setHotbarSelection(slotId - 40);
         }
 
         /** Client asked to open the container block at (x, y, z). Validates
@@ -1484,6 +1990,14 @@ public class GameServer {
             }
             BlockEntity be = world.getBlockEntity(x, y, z);
             if (!(be instanceof ContainerBlockEntity)) return;
+            if (plugins != null && pluginPlayer != null) {
+                ContainerBlockEntity cbe = (ContainerBlockEntity) be;
+                ContainerOpenEvent coe = new ContainerOpenEvent(pluginPlayer, x, y, z,
+                        cbe.customName() != null ? cbe.customName() : "Container",
+                        cbe.inventory().size());
+                plugins.post(coe);
+                if (coe.isCancelled()) return;
+            }
             if (openWindowId != 0) closeContainerWindow(false); // replace the open window
             openContainer = (ContainerBlockEntity) be;
             openWindowId = nextWindowId;
@@ -1515,6 +2029,8 @@ public class GameServer {
             containerDirty = false;
             if (be != null) unwatchContainer(be, this);
             returnCursor();
+            if (wid != 0 && plugins != null && pluginPlayer != null)
+                plugins.post(new ContainerCloseEvent(pluginPlayer, wid));
             if (echo && wid != 0) {
                 send(new Protocol.PayloadWriter().id(Protocol.CONTAINER_CLOSE)
                         .u8((wid >> 8) & 0xff).u8(wid & 0xff).toArray());
@@ -1544,10 +2060,6 @@ public class GameServer {
             w.start();
         }
 
-        boolean hasChunk(int cx, int cz) {
-            return sentChunks.contains(ChunkKey.key(cx, cz));
-        }
-
         /** Player identity for plugins; null until the player has joined. */
         Player pluginPlayer() { return pluginPlayer; }
 
@@ -1567,9 +2079,31 @@ public class GameServer {
         /** Queue a frame. A briefly slow client gets up to 5 s of backpressure;
          *  a permanently stuck one is dropped instead of stalling the server. */
         void send(byte[] frame) {
+            // v15: pre-login connections receive NOTHING but the handshake.
+            // This is the structural gate — every server frame (join data,
+            // broadcasts, block updates, weather) funnels through here, so
+            // a mid-login client can never have a stray frame queued ahead
+            // of its HELLO_ACK, no matter which thread fires.
+            if (!loggedIn) {
+                if (DEBUG) System.out.println("[server] dropped pre-login frame to " + username);
+                return;
+            }
             try {
                 if (!outbox.offer(frame, 5, java.util.concurrent.TimeUnit.SECONDS)) {
                     System.out.println("[server] " + username + " too slow, dropping");
+                    forceClose();
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                forceClose();
+            }
+        }
+
+        /** Handshake frames ONLY (HELLO_ACK, PONG, pre-login KICK): the
+         *  one send path allowed before login completes. */
+        void sendHandshake(byte[] frame) {
+            try {
+                if (!outbox.offer(frame, 5, java.util.concurrent.TimeUnit.SECONDS)) {
                     forceClose();
                 }
             } catch (InterruptedException e) {
@@ -1588,27 +2122,49 @@ public class GameServer {
             try { socket.close(); } catch (IOException ignored) {}
         }
 
-        void sendChunk(int cx, int cz, Chunk chunk) {
-            // Palette + bit-packed states (ChunkCodec), deflated.
+        /** Encodes + deflates one chunk into a CHUNK frame. Runs on pool
+         *  threads; the deflater and the compression scratch buffer are
+         *  per-connection and reused (the old code allocated a fresh
+         *  Deflater with native state and a ~1MB buffer per chunk). The
+         *  exact-size copy stays: PayloadWriter.bytes() takes whole arrays. */
+        byte[] buildChunkFrame(int cx, int cz, Chunk chunk) {
             byte[] raw = ChunkCodec.encode(chunk);
-            Deflater def = new Deflater();
-            def.setInput(raw);
-            def.finish();
-            byte[] comp = new byte[raw.length + 64];
-            int compLen = def.deflate(comp);
-            def.end();
-
-            send(new Protocol.PayloadWriter().id(Protocol.CHUNK)
+            byte[] comp;
+            int compLen;
+            synchronized (chunkDeflater) {
+                if (chunkCompBuf == null || chunkCompBuf.length < raw.length + 64) {
+                    chunkCompBuf = new byte[raw.length + 64]; // grows once, then reused
+                }
+                chunkDeflater.reset();
+                chunkDeflater.setInput(raw);
+                chunkDeflater.finish();
+                compLen = chunkDeflater.deflate(chunkCompBuf);
+                comp = java.util.Arrays.copyOf(chunkCompBuf, compLen);
+            }
+            return new Protocol.PayloadWriter().id(Protocol.CHUNK)
                     .i32(cx).i32(cz)
                     .u32(raw.length).u32(compLen)
-                    .bytes(java.util.Arrays.copyOf(comp, compLen))
-                    .toArray());
-            sentChunks.add(ChunkKey.key(cx, cz));
+                    .bytes(comp)
+                    .toArray();
+        }
+
+        /** BLOCK_UPDATE send that preserves chunk-vs-update ordering: if
+         *  this chunk's full CHUNK frame is still in flight, the update is
+         *  held until the frame is queued, so the (older) chunk data can
+         *  never overwrite a newer edit on the client. */
+        void sendBlockUpdate(long chunkKey, byte[] frame) {
+            synchronized (streamLock) {
+                if (pendingChunks.contains(chunkKey)) {
+                    heldUpdates.computeIfAbsent(chunkKey, k -> new java.util.ArrayList<>()).add(frame);
+                    return;
+                }
+            }
+            send(frame);
         }
 
         /** Forget chunks outside the current view so sentChunks doesn't grow forever. */
         private void pruneSentChunks(int ccx, int ccz) {
-            final int limit = VIEW_DISTANCE + 1;
+            final int limit = viewDistance + 1; // matches client unload distance
             sentChunks.removeIf(k -> Math.abs((int) (k >> 32) - ccx) > limit
                     || Math.abs((int) (long) k - ccz) > limit);
         }
@@ -1622,7 +2178,7 @@ public class GameServer {
                 if ((first[0] & 0xff) == Protocol.PING) {
                     int online = 0;
                     for (ClientConn c : clients) if (c.pluginPlayer() != null) online++;
-                    send(new Protocol.PayloadWriter().id(Protocol.PONG)
+                    sendHandshake(new Protocol.PayloadWriter().id(Protocol.PONG)
                             .u32(online).u32(MAX_PLAYERS).toArray());
                     close();
                     return;
@@ -1630,13 +2186,49 @@ public class GameServer {
                 if ((first[0] & 0xff) != Protocol.HELLO) return;
                 byte[] hello = first;
                 Protocol.PayloadReader r = new Protocol.PayloadReader(hello, 1);
-                int protocol = r.i32();
+                String clientVersion = r.utf();
                 username = r.utf();
                 uuid = r.utf();
                 String token = r.utf();
                 String clientServerId = r.utf();
 
-                if (protocol != Protocol.VERSION) { kick("protocol mismatch"); return; }
+                String myVersion = net.openvoxel.engine.EngineVersion.get();
+                if (!myVersion.equals(clientVersion)) {
+                    // Player-facing: say WHO is out of date and WHAT version
+                    // the server expects, in launcher terms. An old-format
+                    // client (pre game-version HELLO) parses as an empty or
+                    // garbage version -> core 0.0.0 -> "update your game",
+                    // which is the correct advice for it.
+                    int cmp = net.openvoxel.engine.EngineVersion.compareCore(myVersion, clientVersion);
+                    String msg;
+                    if (cmp > 0) {
+                        msg = "This server runs a newer game version (" + myVersion
+                                + "). Update your game in the launcher and reconnect.";
+                    } else if (cmp < 0) {
+                        msg = "This server runs an older game version (" + myVersion
+                                + "). Select version " + myVersion
+                                + " in the launcher to join.";
+                    } else {
+                        msg = "This server runs " + myVersion
+                                + " but your client is a different build ("
+                                + clientVersion + "). Select version "
+                                + myVersion + " in the launcher to join.";
+                    }
+                    kick(msg);
+                    return;
+                }
+                // PrePlayerLoginEvent: the earliest plugin gate — BEFORE the
+                // session token is verified, before a Player exists, before
+                // any world state is touched. Handlers get identity strings
+                // only (username/uuid/ip); the player is not placed or
+                // processed yet, so no Player object can exist here. This
+                // is the ban-plugin hook: cancel to reject cheap and early.
+                if (plugins != null) {
+                    PrePlayerLoginEvent pre = new PrePlayerLoginEvent(
+                            username, uuid, socket.getInetAddress().getHostAddress());
+                    plugins.post(pre);
+                    if (pre.isCancelled()) { kick(pre.getKickReason()); return; }
+                }
                 // --server-id configured: enforce exact match (catches operator
                 // misconfig). Unset: trust the id the client derived from its
                 // server list — the hasJoined check binds it to the join intent.
@@ -1663,12 +2255,31 @@ public class GameServer {
                 }
 
                 // Plugin join gate (dedicated servers only).
-                pluginPlayer = new Player(username, uuid, ip);
+        pluginPlayer = new PlayerImpl(username, uuid, ip);
                 // Direct messages wait for the join to complete (handshake
                 // stays clean); the sink re-checks at send time.
                 pluginPlayer.messageSink = msg -> {
                     if (joined) send(new Protocol.PayloadWriter().id(Protocol.CHAT)
                             .utf("").utf(msg).toArray());
+                };
+                // Game-mode push (setGameMode / /gamemode): rides the same
+                // join-completeness re-check as chat.
+                pluginPlayer.gameModeSink = (pl, mode) -> {
+                    if (joined) send(new Protocol.PayloadWriter().id(Protocol.GAME_MODE)
+                            .u8(mode).toArray());
+                };
+                // Plugin give(): fills the inventory, tosses the overflow at
+                // the player's feet like any world drop (also see /give).
+                pluginPlayer.giveSink = (pl, stack) -> {
+                    PlayerEntity pe = playerEntity;
+                    if (!joined || pe == null) return stack.count();
+                    int left = pe.inventory().add(stack);
+                    if (left > 0) {
+                        ItemStack overflow = stack.copy();
+                        overflow.setCount(left);
+                        spawnDrop(overflow, px, py + 1.5, pz, 0, 1.5, 0);
+                    }
+                    return left;
                 };
                 // Teleports wait for the join like chat does; flag 0 = keep
                 // the client's respawn point where it was.
@@ -1749,14 +2360,6 @@ public class GameServer {
                     if (upd.value != null) w.utf(upd.value);
                     send(w.toArray());
                 };
-                if (plugins != null) {
-                    PlayerJoinEvent join = new PlayerJoinEvent(pluginPlayer);
-                    plugins.post(join);
-                    if (join.isCancelled()) { kick(join.getKickReason()); return; }
-                }
-
-                socket.setSoTimeout(0); // joined: no read timeout from here on
-
                 // Returning player: resume from their saved entity (position,
                 // health). Died before quitting / brand new: fresh spawn.
                 PlayerEntity pe = world.findPlayer(uuid, username);
@@ -1774,23 +2377,91 @@ public class GameServer {
                     // on restore. Out-of-range falls back to spawn.
                     jx = clampPosition(pe.position.x, SPAWN_X);
                     jz = clampPosition(pe.position.z, SPAWN_Z);
-                    jy = Double.isFinite(pe.position.y) && pe.position.y >= -64 && pe.position.y <= 320
+                    jy = Double.isFinite(pe.position.y)
+                            && pe.position.y >= PLAYER_Y_MIN && pe.position.y <= PLAYER_Y_MAX
                             ? pe.position.y : findSpawnY();
                 } else {
                     pe.health = pe.maxHealth; pe.dead = false;
                 }
+                // The server default wins on EVERY join. Game mode is
+                // server-owned state: there is no per-player authority
+                // source yet (no op system), and a returning player's
+                // entity may predate the field entirely (loaded as the
+                // creative initializer) — which would silently exempt
+                // every existing player from a survival server.
+                pe.gameMode = defaultGameMode;
                  pe.position.set(jx, jy, jz);
                  pe.setSitting(false); // entities are reused across joins
                  playerEntity = pe;
                  pluginPlayer.attachEntity(pe);
-                send(new Protocol.PayloadWriter().id(Protocol.HELLO_ACK)
+                // PlayerLoginEvent: auth passed, the entity is placed and
+                // attached — the Player object is live (position, game mode,
+                // inventory) but the world has not streamed. Cancel to
+                // reject before the join sequence; the KICK is delivered as
+                // the handshake response, which the client handles cleanly.
+                // (PrePlayerLoginEvent above is the pre-state ban hook.)
+                if (plugins != null) {
+                    PlayerLoginEvent login = new PlayerLoginEvent(pluginPlayer);
+                    plugins.post(login);
+                    if (login.isCancelled()) { kick(login.getKickReason()); return; }
+                }
+                sendHandshake(new Protocol.PayloadWriter().id(Protocol.HELLO_ACK)
                         .u8(1).utf("welcome").f64(jx).f64(jy).f64(jz)
-                        .i64(world.getSeed()).f32(pe.health).toArray());
+                        .i64(world.getSeed()).f32(pe.health)
+                        // Server view-distance cap: the client clamps its
+                        // render-distance setting to this (can't see further
+                        // than the server streams). EOF-tolerant on read.
+                        .u8(VIEW_DISTANCE).toArray());
+                // Login completes only when the client confirms the ack
+                // (v15). Until HELLO_CONFIRM arrives NOTHING else is sent to
+                // this connection and every broadcast skips it (see
+                // broadcastToJoined) — a sim-thread frame (entity spawn/
+                // remove, block update, weather) landing in the outbox
+                // ahead of HELLO_ACK used to be read by the client as the
+                // handshake response ("unexpected handshake response 15")
+                // and break the join. The pre-auth 15 s read timeout still
+                // covers this read: a client that never confirms is dropped.
+                byte[] confirm = Protocol.readFrame(in);
+                if (confirm == null || (confirm[0] & 0xff) != Protocol.HELLO_CONFIRM) {
+                    return; // dropped, silent, or garbage: not logged in
+                }
+                loggedIn = true; // login phase: the join sequence may flow
+                socket.setSoTimeout(0); // logged in: no read timeout from here on
+                // Authoritative game mode: the client gates its creative
+                // palette on this, and CREATIVE_SET_HELD below enforces it.
+                send(new Protocol.PayloadWriter().id(Protocol.GAME_MODE)
+                        .u8(pe.gameMode).toArray());
+                // v12: push the custom item registry after HELLO_ACK (the
+                // client handshake expects the ack first) but before any
+                // stack-bearing packet (INV sync, hands, drops) so the
+                // client can resolve material ids. Block items are never
+                // synced - the client derives them from the shared
+                // BlockType enum.
+                sendItemRegistry();
+                // Plugin item assets (textures/models from plugin jars)
+                // ride behind the registry so their paths resolve on
+                // arrival (v14).
+                for (PluginAssets.Entry asset : PluginAssets.entries()) {
+                    byte[] bytes = asset.readBytes();
+                    if (bytes == null) {
+                        System.out.println("[items] plugin asset missing from jar: "
+                                + asset.servedPath());
+                        continue;
+                    }
+                    send(new Protocol.PayloadWriter().id(Protocol.ASSET)
+                            .utf(asset.servedPath()).i32(bytes.length)
+                            .bytes(bytes).toArray());
+                }
                 // Join announcement, atomic: the loop covers players who
                 // announced before us, the broadcast covers everyone after —
                 // the lock makes "before" well-defined, so no duplicates.
                 synchronized (joinLock) {
                     joined = true;
+                    // Sky state is position-independent — send immediately so
+                    // the joiner's clock and clouds are right from frame one.
+                    send(new Protocol.PayloadWriter().id(Protocol.TIME).u32(worldTicks).toArray());
+                    lastClouds = Math.round(cloudCover * 255f);
+                    send(new Protocol.PayloadWriter().id(Protocol.CLOUDS).u8(lastClouds).toArray());
                     for (ClientConn c : clients) {
                         if (c == this || !c.joined) continue;
                         send(new Protocol.PayloadWriter().id(Protocol.PLAYER_JOIN)
@@ -1813,6 +2484,17 @@ public class GameServer {
                     broadcastHands(this); // our hands, for everyone else
                     broadcastChat(null, username + " joined the game");
                 }
+                // PlayerJoinEvent: the player is FULLY joined — entity in
+                // the world, join sequence complete, joined=true. This is
+                // where welcome messages and join-time plugin work belong:
+                // direct messages and game-mode pushes deliver from here
+                // (their sinks re-check joined at send time). Cancel kicks
+                // the freshly joined player.
+                if (plugins != null) {
+                    PlayerJoinEvent join = new PlayerJoinEvent(pluginPlayer);
+                    plugins.post(join);
+                    if (join.isCancelled()) { kick(join.getKickReason()); return; }
+                }
                 // v10: server-authoritative inventory — flag a resync on
                 // any engine-side mutation, then hand the client its full
                 // window 0 (the entity's stacks persisted across restarts).
@@ -1822,7 +2504,7 @@ public class GameServer {
                         Math.floorDiv((int) jx, Chunk.SIZE),
                         Math.floorDiv((int) jz, Chunk.SIZE));
                 System.out.println("[server] " + username + " joined (" + ip
-                        + ", streamed " + sent + " chunks)");
+                        + ", queued " + sent + " chunks)");
 
                 // Read loop.
                 while (running) {
@@ -1842,8 +2524,64 @@ public class GameServer {
                                     break;
                                 }
                             }
+                            // v11 server authority: placements must match the
+                            // main hand. The client computes orientation, but
+                            // WHICH block may appear is the server's call.
+                            // DOOR_UPPER is the door's attachment half.
+                            long prev = world.getBlock(x, y, z).getState();
+                            // Placement vs in-place state change: a PLACEMENT
+                            // puts a block into an empty (or liquid) cell, so
+                            // the main-hand match and item consumption apply.
+                            // An edit that only flips state bits on an existing
+                            // block — a door toggle — is neither a placement
+                            // nor a consumption: the hand check would reject
+                            // toggling a door with an empty hand (its lower
+                            // half got healed back while the upper half's
+                            // structural check passed — the desynced door),
+                            // and the consumption check would eat an item per
+                            // toggle.
+                            boolean isPlacement = BlockState.typeId(prev) == BlockType.AIR.getId()
+                                    || BlockType.fromId(BlockState.typeId(prev)).isLiquid();
+                            if (isPlacement
+                                    && BlockState.typeId(state) != BlockType.AIR.getId()
+                                    && playerEntity != null) {
+                                ItemStack hand = playerEntity.mainHand();
+                                int placedType = BlockState.typeId(state);
+                                BlockType heldBlock = hand != null && hand.material() != null
+                                        && hand.material().behavior() == Material.Behavior.PLACE_BLOCK
+                                        ? hand.material().block() : null;
+                                boolean allowed;
+                                if (placedType == BlockType.DOOR_UPPER.getId()) {
+                                    // The upper half is the door's own attachment:
+                                    // the client places lower+upper for ONE door, and
+                                    // the lower half's placement already validated
+                                    // AND consumed the door item — so by the time the
+                                    // upper packet arrives the main hand may be empty
+                                    // (last door). Validate structurally instead: an
+                                    // upper half is only ever legal sitting on a lower
+                                    // DOOR half, which this same flow just placed.
+                                    long below = y > 0
+                                            ? world.getBlock(x, y - 1, z).getState() : 0L;
+                                    allowed = heldBlock == BlockType.DOOR
+                                            || BlockState.typeId(below) == BlockType.DOOR.getId();
+                                } else {
+                                    allowed = heldBlock != null
+                                            && heldBlock.getId() == placedType;
+                                }
+                                if (!allowed) {
+                                    // Rejected: heal the optimistic prediction. Routed
+                                    // through sendBlockUpdate so it lands AFTER the chunk
+                                    // frame if that chunk is still streaming to this client.
+                                    sendBlockUpdate(
+                                            ChunkKey.key(Math.floorDiv(x, Chunk.SIZE),
+                                                         Math.floorDiv(z, Chunk.SIZE)),
+                                            new Protocol.PayloadWriter().id(Protocol.BLOCK_UPDATE)
+                                            .i32(x).i32(y).i32(z)
+                                            .i64(world.getBlock(x, y, z).getState()).toArray());
+                                    break;
+                                }
+                            }
                             if (plugins != null) {
-                                long prev = world.getBlock(x, y, z).getState();
                                 boolean isAir = BlockState.typeId(state)
                                         == BlockType.AIR.getId();
                                 // Interact fires first: cancelling it stops the
@@ -1865,35 +2603,106 @@ public class GameServer {
                                     state = e.getNewState();
                                 }
                             }
+                            // Survival block drops: a broken block leaves its
+                            // item on the ground (creative breaks drop nothing,
+                            // matching MC). The item is the block's implicit
+                            // place-block material (BLOCK_ITEM_BASE + id).
+                            if (playerEntity != null
+                                    && playerEntity.gameMode == Protocol.MODE_SURVIVAL
+                                    && BlockState.typeId(state) == BlockType.AIR.getId()) {
+                                int prevTid = BlockState.typeId(prev);
+                                BlockType prevType = BlockType.fromId(prevTid);
+                                // No drop for air, liquids, or the door's
+                                // upper half — the client breaks both halves,
+                                // and the lower half's drop carries the door
+                                // (dropping both would duplicate it).
+                                if (prevTid != BlockType.AIR.getId()
+                                        && !prevType.isLiquid()
+                                        && prevTid != BlockType.DOOR_UPPER.getId()) {
+                                    Material mat = Material.byId(
+                                            Material.BLOCK_ITEM_BASE + prevTid);
+                                    if (mat != null) {
+                                        spawnDrop(
+                                                ItemFactory.create(mat).count(1).build(),
+                                                x + 0.5, y + 0.5, z + 0.5,
+                                                (Math.random() - 0.5) * 1.5, 1.5,
+                                                (Math.random() - 0.5) * 1.5);
+                                    }
+                                }
+                            }
+                            // Survival placement consumes one item from the
+                            // main hand — without this the player keeps the
+                            // stack and every placement duplicates it. The
+                            // door's upper half is the same door's attachment:
+                            // the client sends lower+upper for ONE door, so
+                            // only the lower half consumes (mirroring the
+                            // break path where only the lower half drops).
+                            // Inventory.set flags the dirty listener, which
+                            // tickInventorySync turns into an INVENTORY_SYNC
+                            // so the client HUD catches up within a tick.
+                            if (isPlacement
+                                    && playerEntity != null
+                                    && playerEntity.gameMode == net.openvoxel.engine.net.Protocol.MODE_SURVIVAL
+                                    && BlockState.typeId(state) != BlockType.AIR.getId()
+                                    && BlockState.typeId(state) != BlockType.DOOR_UPPER.getId()) {
+                                ItemStack hand = playerEntity.mainHand();
+                                if (hand != null) {
+                                    int slot = net.openvoxel.engine.entity.PlayerEntity.MAIN_HAND_SLOT
+                                            + playerEntity.hotbarSelection();
+                                    if (hand.count() > 1) {
+                                        hand.setCount(hand.count() - 1);
+                                        playerEntity.inventory().set(slot, hand);
+                                    } else {
+                                        playerEntity.inventory().set(slot, null);
+                                    }
+                                }
+                            }
                             applyEdit(x, y, z, state);
                             if (DEBUG) System.out.println("[server] " + username + " "
                                     + (state == 0 ? "broke" : "placed " + state)
                                     + " @ " + x + "," + y + "," + z);
                             break;
                         }
+                        case Protocol.CREATIVE_SET_HELD: {
+                            // Creative palette grant (v11): the palette only
+                            // renders; the server owns the hand. INV sync
+                            // (dirty listener) confirms it to the client.
+                            // THE GATE: creative-only, from the server's own
+                            // state — never from anything the client claims.
+                            // A survival player sending this raw gets nothing.
+                            int typeId = pr.i32();
+                            PlayerEntity cpe = playerEntity;
+                            if (!joined || cpe == null || cpe.dead) break;
+                            if (cpe.gameMode != net.openvoxel.engine.net.Protocol.MODE_CREATIVE) {
+                                if (DEBUG) System.out.println("[server] rejected CREATIVE_SET_HELD from survival player " + username);
+                                break;
+                            }
+                            BlockType bt = BlockType.fromId(typeId);
+                            if (bt == BlockType.AIR) break;
+                            cpe.setMainHand(ItemFactory.create(
+                                    "block:" + bt.name().toLowerCase(java.util.Locale.ROOT))
+                                    .count(64).build());
+                            break;
+                        }
                         case Protocol.PLAYER_POS: {
                             // Parse into locals first: a plugin can veto the
                             // whole update (PlayerMoveEvent), so nothing is
                             // committed until the event bus has spoken.
-                            double npx = pr.f64(), npy = pr.f64(), npz = pr.f64();
+                            // v15 compact layout: f32 positions, integer
+                            // centidegree angles, no legacy health field.
+                            double npx = pr.f32(), npy = pr.f32(), npz = pr.f32();
                             // Client-reported positions are untrusted: they
                             // get mirrored onto the saved entity and relayed
                             // to everyone else, so garbage here poisons the
                             // save file and every other client. Clamp.
                             npx = clampPosition(npx, hasPos ? px : SPAWN_X);
                             npz = clampPosition(npz, hasPos ? pz : SPAWN_Z);
-                            npy = Double.isFinite(npy) ? Math.max(-64, Math.min(320, npy)) : 80;
-                            // v2 clients append view yaw/pitch; EOF (older
-                            // client) is fine — they stay 0.
-                            double nyaw = yaw, npitch = pitch;
-                            try { nyaw = pr.f32(); npitch = pr.f32(); }
-                            catch (java.io.IOException e) { /* older client: short payload */ }
-                            try { pr.f32(); } // legacy health field, ignored
-                            catch (java.io.IOException e) { /* older client: no health */ }
-                             // v5: pose flags ride after health (tolerant read).
-                             int npose = poseFlags;
-                             try { npose = pr.u8(); }
-                             catch (java.io.IOException e) { /* older client: no flags */ }
+                            npy = Double.isFinite(npy)
+                                    ? Math.max(PLAYER_Y_MIN, Math.min(PLAYER_Y_MAX, npy))
+                                    : findSpawnY();
+                            double nyaw = Protocol.yawFromWire(pr.u16());
+                            double npitch = Protocol.pitchFromWire(pr.i16());
+                            int npose = pr.u8();
                              // Riding: the vehicle owns the rider's position.
                              // The client's coordinates are ignored (it is
                              // only along for the ride); yaw/pitch still
@@ -1914,8 +2723,9 @@ public class GameServer {
                                  int rcx = (int) Math.floor(px / Chunk.SIZE);
                                  int rcz = (int) Math.floor(pz / Chunk.SIZE);
                                  if (rcx != lastChunkX || rcz != lastChunkZ) {
+                                     int pcx = lastChunkX, pcz = lastChunkZ;
                                      lastChunkX = rcx; lastChunkZ = rcz;
-                                     streamChunksAround(this, rcx, rcz);
+                                     onChunkCrossing(this, rcx, rcz, pcx, pcz);
                                      pruneSentChunks(rcx, rcz);
                                  }
                                  break;
@@ -1934,41 +2744,37 @@ public class GameServer {
                                  broadcastState();
                                  break;
                              }
-                             if (plugins != null && pluginPlayer != null && hasPos) {
+                            // One event for the whole update: position, facing,
+                            // AND pose (sneak/sprint) ride the same packet, so
+                            // pose edges are move events — compare isSneaking()
+                            // to wasSneaking() to see a toggle. There is no
+                            // separate toggle event: firing one for a shift in
+                            // place (no movement) just invites bugs and extra
+                            // packets.
+                            if (plugins != null && pluginPlayer != null && hasPos) {
+                                boolean wasSneak = (poseFlags & Protocol.POSE_CROUCH) != 0;
+                                boolean isSneak = (npose & Protocol.POSE_CROUCH) != 0;
+                                boolean wasSprint = (poseFlags & Protocol.POSE_SPRINT) != 0;
+                                boolean isSprint = (npose & Protocol.POSE_SPRINT) != 0;
                                 if (npx != px || npy != py || npz != pz
-                                        || nyaw != yaw || npitch != pitch) {
+                                        || nyaw != yaw || npitch != pitch
+                                        || isSneak != wasSneak || isSprint != wasSprint) {
                                     PlayerMoveEvent me = new PlayerMoveEvent(pluginPlayer,
                                             new Location(px, py, pz, yaw, pitch),
-                                            new Location(npx, npy, npz, (float) nyaw, (float) npitch));
+                                            new Location(npx, npy, npz, (float) nyaw, (float) npitch),
+                                            wasSneak, isSneak, wasSprint, isSprint);
                                     plugins.post(me);
                                     if (me.isCancelled()) {
                                         // Reject AND snap the client back —
                                         // silently ignoring the packet would
                                         // leave them walking locally while the
                                         // server (and everyone else) sees a
-                                        // frozen player.
+                                        // frozen player. Breaking here keeps
+                                        // the old pose flags too.
                                         send(new Protocol.PayloadWriter().id(Protocol.SPAWN)
                                                 .f64(px).f64(py).f64(pz).u8(0).toArray());
                                         break;
                                     }
-                                }
-                                // Sneak/sprint edges ride the same packet and
-                                // can flip without any movement (shift in place).
-                                boolean wasSneak = (poseFlags & Protocol.POSE_CROUCH) != 0;
-                                boolean isSneak = (npose & Protocol.POSE_CROUCH) != 0;
-                                if (isSneak != wasSneak) {
-                                    PlayerToggleSneakEvent se = new PlayerToggleSneakEvent(pluginPlayer, isSneak);
-                                    plugins.post(se);
-                                    if (se.isCancelled())
-                                        npose = (npose & ~Protocol.POSE_CROUCH) | (poseFlags & Protocol.POSE_CROUCH);
-                                }
-                                boolean wasSprint = (poseFlags & Protocol.POSE_SPRINT) != 0;
-                                boolean isSprint = (npose & Protocol.POSE_SPRINT) != 0;
-                                if (isSprint != wasSprint) {
-                                    PlayerToggleSprintEvent se = new PlayerToggleSprintEvent(pluginPlayer, isSprint);
-                                    plugins.post(se);
-                                    if (se.isCancelled())
-                                        npose = (npose & ~Protocol.POSE_SPRINT) | (poseFlags & Protocol.POSE_SPRINT);
                                 }
                             }
                             px = npx; py = npy; pz = npz;
@@ -1976,20 +2782,32 @@ public class GameServer {
                             poseFlags = npose;
                             hasPos = true;
                             // Mirror onto the world entity — it is what gets
-                            // saved. Health is SERVER-authoritative since v6:
-                            // the trailing client health field is read off
-                            // the wire (layout compat) but ignored.
+                            // saved. Health is server-authoritative since v6;
+                            // the client stopped sending it in v15.
                             if (playerEntity != null) {
                                 playerEntity.position.set(px, py, pz);
                                 playerEntity.yaw = yaw; playerEntity.pitch = pitch;
                             }
-                             // Relay to other players (they render each other).
-                             broadcastState();
+                             // Relay to other players (they render each
+                             // other) — but only when something actually
+                             // changed, so idle heartbeats cost nothing.
+                             if (Math.abs(px - lastRelayX) > 0.004
+                                     || Math.abs(py - lastRelayY) > 0.004
+                                     || Math.abs(pz - lastRelayZ) > 0.004
+                                     || Math.abs(yaw - lastRelayYaw) > 0.01f
+                                     || Math.abs(pitch - lastRelayPitch) > 0.01f
+                                     || poseFlags != lastRelayFlags) {
+                                 lastRelayX = px; lastRelayY = py; lastRelayZ = pz;
+                                 lastRelayYaw = yaw; lastRelayPitch = pitch;
+                                 lastRelayFlags = poseFlags;
+                                 broadcastState();
+                             }
                              int ccx = (int) Math.floor(px / Chunk.SIZE);
                             int ccz = (int) Math.floor(pz / Chunk.SIZE);
                             if (ccx != lastChunkX || ccz != lastChunkZ) {
+                                int pcx = lastChunkX, pcz = lastChunkZ;
                                 lastChunkX = ccx; lastChunkZ = ccz;
-                                streamChunksAround(this, ccx, ccz);
+                                onChunkCrossing(this, ccx, ccz, pcx, pcz);
                                 pruneSentChunks(ccx, ccz);
                             }
                             break;
@@ -2005,7 +2823,8 @@ public class GameServer {
                                 if (ie.isCancelled()) break;
                             }
                             broadcastToOthers(new Protocol.PayloadWriter()
-                                    .id(Protocol.PLAYER_SWING).utf(uuid).toArray());
+                                    .id(Protocol.PLAYER_SWING)
+                                    .i32(playerEntity != null ? playerEntity.entityId : 0).toArray());
                             break;
                         }
                          case Protocol.ENTITY_RIDE: {
@@ -2024,6 +2843,18 @@ public class GameServer {
                             long ts = pr.i64();
                             send(new Protocol.PayloadWriter().id(Protocol.PONG)
                                     .i64(ts).toArray());
+                            break;
+                        }
+                        case Protocol.SET_RENDER_DISTANCE: {
+                            // Client's effective render distance (settings
+                            // slider / server cap). Stream and prune by the
+                            // SAME distance the client unloads by, or
+                            // sentChunks drifts from what the client holds.
+                            viewDistance = Math.max(2, Math.min(VIEW_DISTANCE, pr.u8()));
+                            if (hasPos && lastChunkX != Integer.MIN_VALUE) {
+                                streamChunksAround(this, lastChunkX, lastChunkZ);
+                                pruneSentChunks(lastChunkX, lastChunkZ);
+                            }
                             break;
                         }
                         case Protocol.UI_EVENT: {
@@ -2178,9 +3009,13 @@ public class GameServer {
 
         /** PLAYER_STATE frame carrying this conn's current position/pose. */
         byte[] stateFrame() {
+            // Entity id, not the uuid string: this frame rides every
+            // movement tick, and the id is already bound via PLAYER_JOIN.
             return new Protocol.PayloadWriter().id(Protocol.PLAYER_STATE)
-                    .utf(uuid).f64(px).f64(py).f64(pz)
-                    .f32(yaw).f32(pitch).u8(poseFlags).toArray();
+                    .i32(playerEntity != null ? playerEntity.entityId : 0)
+                    .f32((float) px).f32((float) py).f32((float) pz)
+                    .u16(Protocol.yawToWire(yaw)).i16(Protocol.pitchToWire(pitch))
+                    .u8(poseFlags).toArray();
         }
 
         /** ENTITY_HANDS frame carrying this conn's held stacks, or null
@@ -2206,10 +3041,14 @@ public class GameServer {
         /** Relays our current position/pose to everyone else. */
         void broadcastState() { broadcastToOthers(stateFrame()); }
 
-    private void kick(String reason) {
+    void kick(String reason) {
         if (plugins != null && joined && pluginPlayer != null)
             plugins.post(new PlayerKickEvent(pluginPlayer, reason));
-        send(new Protocol.PayloadWriter().id(Protocol.KICK).utf(reason).toArray());
+        // Handshake path: a KICK must be deliverable pre-login too (version
+        // mismatch, auth rejection, duplicate identity) — send() refuses
+        // frames until HELLO_CONFIRM, which the client never gets to send
+        // when it's being kicked.
+        sendHandshake(new Protocol.PayloadWriter().id(Protocol.KICK).utf(reason).toArray());
             close(); // poison queued AFTER the kick frame, so it gets delivered
             System.out.println("[server] kicked " + username + ": " + reason);
         }

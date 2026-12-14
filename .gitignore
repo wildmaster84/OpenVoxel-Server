@@ -1,3 +1,4 @@
 target/
 server.log
 *.class
+/.settings

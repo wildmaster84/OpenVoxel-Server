@@ -1,0 +1,4 @@
+name: ParticleShowcase
+main: particles.ParticleShowcasePlugin
+version: 1.0
+description: Particle-engine test harness - /particles <orbit|rainbow|cloud|spiral|fountain|off>

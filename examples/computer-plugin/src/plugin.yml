@@ -1,6 +1,6 @@
 name: OpenOS
 main: computer.ComputerPlugin
-version: 1.0
+version: 1.1
 description: Pocket computer demo (server-driven UI)
 author: letta
 api-version: "1.0"

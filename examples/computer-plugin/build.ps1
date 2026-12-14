@@ -4,7 +4,7 @@ $snake = "$env:USERPROFILE\.m2\repository\org\yaml\snakeyaml\2.2\snakeyaml-2.2.j
 $cp = "..\..\target\classes;..\..\..\Open-Voxel\engine\target\classes;$snake"
 if (Test-Path classes) { Remove-Item classes -Recurse -Force }
 New-Item -ItemType Directory -Force classes | Out-Null
-javac -encoding UTF-8 -cp $cp -d classes src\computer\ComputerPlugin.java
+javac -encoding UTF-8 -cp $cp -d classes src\computer\*.java
 Copy-Item src\plugin.yml classes\
 New-Item -ItemType Directory -Force classes\icons | Out-Null
 Copy-Item icons\*.png classes\icons\
