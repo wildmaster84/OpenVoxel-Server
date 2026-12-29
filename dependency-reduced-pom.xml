@@ -4,7 +4,7 @@
   <groupId>net.openvoxel</groupId>
   <artifactId>openvoxel-server</artifactId>
   <name>Open-Voxel Server</name>
-  <version>0.0.8-Debug</version>
+  <version>0.0.9-Debug</version>
   <description>Headless game server: world hosting, chunk streaming, session auth, plugin API</description>
   <url>https://github.com/wildmaster84/OpenVoxel-Server</url>
   <licenses>
@@ -50,6 +50,6 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.compiler.target>11</maven.compiler.target>
     <maven.compiler.source>11</maven.compiler.source>
-    <openvoxel.version>0.0.8-Debug</openvoxel.version>
+    <openvoxel.version>0.0.9-Debug</openvoxel.version>
   </properties>
 </project>

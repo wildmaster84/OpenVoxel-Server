@@ -1,0 +1,10 @@
+{
+  "id": "door",
+  "name": "Door",
+  "station": "workbench",
+  "time": 1.5,
+  "inputs": [
+    { "item": "block:oak_log", "count": 4 }
+  ],
+  "output": { "item": "block:door", "count": 1 }
+}

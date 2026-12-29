@@ -1,0 +1,11 @@
+{
+  "id": "snow",
+  "name": "Snow",
+  "station": "workbench",
+  "time": 1,
+  "inputs": [
+    { "item": "block:sand", "count": 1 },
+    { "item": "block:stone", "count": 1 }
+  ],
+  "output": { "item": "block:snow", "count": 2 }
+}

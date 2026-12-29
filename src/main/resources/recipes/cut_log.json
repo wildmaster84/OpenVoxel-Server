@@ -1,0 +1,10 @@
+{
+  "id": "cut_log",
+  "name": "Cut Log",
+  "station": "workbench",
+  "time": 0.5,
+  "inputs": [
+    { "item": "block:oak_log", "count": 1 }
+  ],
+  "output": { "item": "block:slab", "count": 4 }
+}

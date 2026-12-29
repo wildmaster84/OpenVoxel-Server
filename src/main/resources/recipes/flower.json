@@ -1,0 +1,10 @@
+{
+  "id": "flower",
+  "name": "Flower",
+  "station": "workbench",
+  "time": 0.4,
+  "inputs": [
+    { "item": "block:tallgrass", "count": 1 }
+  ],
+  "output": { "item": "block:flower", "count": 1 }
+}

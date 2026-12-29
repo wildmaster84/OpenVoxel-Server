@@ -1,0 +1,10 @@
+{
+  "id": "gravel",
+  "name": "Gravel",
+  "station": "workbench",
+  "time": 0.5,
+  "inputs": [
+    { "item": "block:stone", "count": 1 }
+  ],
+  "output": { "item": "block:gravel", "count": 1 }
+}

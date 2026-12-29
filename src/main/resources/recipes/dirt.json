@@ -1,0 +1,11 @@
+{
+  "id": "dirt",
+  "name": "Dirt",
+  "station": "workbench",
+  "time": 0.8,
+  "inputs": [
+    { "item": "block:gravel", "count": 1 },
+    { "item": "block:sand", "count": 1 }
+  ],
+  "output": { "item": "block:dirt", "count": 2 }
+}

@@ -1,7 +1,5 @@
 package net.openvoxel.server;
 
-import net.openvoxel.server.api.PluginManager;
-
 import java.io.File;
 
 /**

@@ -6,6 +6,9 @@ import net.openvoxel.engine.world.Chunk;
 import net.openvoxel.engine.world.block.BlockState;
 import net.openvoxel.engine.world.block.BlockType;
 import net.openvoxel.engine.net.Protocol;
+import net.openvoxel.engine.net.packet.EntitySpawnPacket;
+import net.openvoxel.engine.net.packet.FallingBlockSpawn;
+import net.openvoxel.engine.net.packet.ParticlePacket;
 import net.openvoxel.server.api.CommandManager;
 import net.openvoxel.server.api.Plugin;
 import net.openvoxel.server.api.PluginManager;
@@ -56,11 +59,14 @@ class ServerImpl implements Server {
 
     @Override public void sendParticles(String style, double x, double y, double z, int count,
                                         int color, double vx, double vy, double vz, double sizeScale) {
-        byte[] frame = new Protocol.PayloadWriter().id(Protocol.PARTICLE)
-                .utf(style).f64(x).f64(y).f64(z)
-                .u16(Math.max(1, Math.min(255, count))).i32(color)
-                .f32((float) vx).f32((float) vy).f32((float) vz)
-                .f32((float) sizeScale).toArray();
+        ParticlePacket p = new ParticlePacket();
+        p.style = style;
+        p.x = x; p.y = y; p.z = z;
+        p.count = Math.max(1, Math.min(255, count));
+        p.color = color;
+        p.vx = (float) vx; p.vy = (float) vy; p.vz = (float) vz;
+        p.sizeScale = (float) sizeScale;
+        byte[] frame = GameServer.enc(p);
         for (GameServer.ClientConn c : gs.clients) {
             if (!c.joined) continue;
             c.send(frame);
@@ -140,13 +146,14 @@ class ServerImpl implements Server {
         }
         gs.world.addEntity(ent);
         gs.fallingEntities.put(ent.entityId, ent);
-        byte[] frame = new Protocol.PayloadWriter().id(Protocol.ENTITY_SPAWN)
-                .i32(ent.entityId)
-                .u8(1) // EntityType.FALLING_BLOCK
-                .f64(ent.position.x).f64(ent.position.y).f64(ent.position.z)
-                .f64(ent.velocity.x).f64(ent.velocity.y).f64(ent.velocity.z)
-                .i64(blockState)
-                .toArray();
+        EntitySpawnPacket sp = new EntitySpawnPacket();
+        sp.entityId = ent.entityId;
+        sp.x = ent.position.x; sp.y = ent.position.y; sp.z = ent.position.z;
+        sp.vx = ent.velocity.x; sp.vy = ent.velocity.y; sp.vz = ent.velocity.z;
+        FallingBlockSpawn fb = new FallingBlockSpawn();
+        fb.blockState = blockState;
+        sp.payload = fb;
+        byte[] frame = GameServer.enc(sp);
         for (GameServer.ClientConn c : gs.clients) c.send(frame);
         return ent;
     }

@@ -1,0 +1,11 @@
+{
+  "id": "torches",
+  "name": "Torches",
+  "station": "workbench",
+  "time": 1,
+  "inputs": [
+    { "item": "block:oak_log", "count": 1 },
+    { "item": "block:coal_ore", "count": 1 }
+  ],
+  "output": { "item": "block:torch", "count": 4 }
+}

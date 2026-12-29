@@ -1,0 +1,11 @@
+{
+  "id": "pumpkin",
+  "name": "Pumpkin",
+  "station": "workbench",
+  "time": 2,
+  "inputs": [
+    { "item": "block:oak_log", "count": 2 },
+    { "item": "block:sand", "count": 2 }
+  ],
+  "output": { "item": "block:pumpkin", "count": 1 }
+}

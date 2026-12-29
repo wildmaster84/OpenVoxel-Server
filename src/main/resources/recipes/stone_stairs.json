@@ -1,0 +1,10 @@
+{
+  "id": "stone_stairs",
+  "name": "Stone Stairs",
+  "station": "workbench",
+  "time": 1.2,
+  "inputs": [
+    { "item": "block:stone", "count": 2 }
+  ],
+  "output": { "item": "block:stair", "count": 4 }
+}

@@ -1,0 +1,11 @@
+{
+  "id": "glass",
+  "name": "Glass",
+  "station": "workbench",
+  "time": 2,
+  "inputs": [
+    { "item": "block:sand", "count": 2 },
+    { "item": "block:coal_ore", "count": 1 }
+  ],
+  "output": { "item": "block:glass", "count": 2 }
+}

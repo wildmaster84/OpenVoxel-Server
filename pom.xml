@@ -6,7 +6,7 @@
     <groupId>net.openvoxel</groupId>
     <artifactId>openvoxel-server</artifactId>
     <!-- Keep in lockstep with <openvoxel.version> below. -->
-    <version>0.0.8-Debug</version>
+    <version>0.0.9-Debug</version>
     <packaging>jar</packaging>
     <name>Open-Voxel Server</name>
     <description>Headless game server: world hosting, chunk streaming, session auth, plugin API</description>
@@ -26,7 +26,7 @@
         <!-- Single source of truth: server version AND the engine it builds
              against. Bump this ONE line on release — the two can never drift
              (they did once: engine dep sat on a stale 0.0.8-SNAPSHOT). -->
-        <openvoxel.version>0.0.8-Debug</openvoxel.version>
+        <openvoxel.version>0.0.9-Debug</openvoxel.version>
     </properties>
 
     <dependencies>

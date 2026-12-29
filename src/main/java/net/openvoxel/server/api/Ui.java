@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import net.openvoxel.engine.net.Protocol;
+import net.openvoxel.engine.net.packet.UiOpenPacket;
 import net.openvoxel.server.api.Plugin;
 
 /**
@@ -123,13 +124,20 @@ public final class Ui {
     /** Image assets to push (UI_ASSET) before this UI opens. */
     public Map<String, byte[]> getAssets() { return assets; }
 
-    /** Writes window size + title + element list (after the uiId). */
-    public void writeBody(Protocol.PayloadWriter w) {
-        w.utf(title).u8(windowWPct).u8(windowHPct).u8(elements.size());
+    /** Copies window size + title + element list into a UI_OPEN packet. */
+    public void fill(UiOpenPacket p) {
+        p.title = title;
+        p.widthPct = windowWPct;
+        p.heightPct = windowHPct;
+        p.elements.clear();
         for (Element e : elements) {
-            w.u8(e.type).utf(e.id).utf(e.text).utf(e.value).utf(e.extra)
-                    .u8(e.x).u8(e.y).u8(e.w).u8(e.h).utf(e.windowId)
-                    .i32(e.color);
+            UiOpenPacket.Element oe = new UiOpenPacket.Element();
+            oe.type = e.type;
+            oe.id = e.id; oe.text = e.text; oe.value = e.value; oe.extra = e.extra;
+            oe.x = e.x; oe.y = e.y; oe.w = e.w; oe.h = e.h;
+            oe.windowId = e.windowId;
+            oe.color = e.color;
+            p.elements.add(oe);
         }
     }
 
