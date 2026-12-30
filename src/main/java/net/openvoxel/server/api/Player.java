@@ -96,8 +96,30 @@ public interface Player {
     /** Current health in hearts, 0..20. */
     float getHealth();
 
+    /** The player's maximum health (20 by default). */
+    float getMaxHealth();
+
+    /** Sets health directly, clamped to 0..{@link #getMaxHealth()}, and
+     *  pushes it to the client. Setting 0 kills the player through the
+     *  normal damage path (EntityDamageEvent with Cause.PLUGIN, then the
+     *  death events). No-op when the player is dead or not spawned. */
+    void setHealth(float health);
+
+    /** Heals the player by an amount, clamped to max health. Fires
+     *  EntityRegainHealthEvent (Reason.CUSTOM, cancellable, amount
+     *  adjustable) and pushes the new health to the client. */
+    void heal(float amount);
+
     /** True while the death screen is up (respawn clears it). */
     boolean isDead();
+
+    // ---------- pose ----------
+
+    /** True while the player is crouching (shift held). */
+    boolean isSneaking();
+
+    /** True while the player is sprinting. */
+    boolean isSprinting();
 
     // ---------- riding ----------
 

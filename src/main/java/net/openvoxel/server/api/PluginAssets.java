@@ -21,17 +21,27 @@ public final class PluginAssets {
         private final String servedPath;
         private final ClassLoader loader;
         private final String resource;
+        private final byte[] data;
 
         Entry(String servedPath, ClassLoader loader, String resource) {
             this.servedPath = servedPath;
             this.loader = loader;
             this.resource = resource;
+            this.data = null;
+        }
+
+        Entry(String servedPath, byte[] data) {
+            this.servedPath = servedPath;
+            this.loader = null;
+            this.resource = null;
+            this.data = data;
         }
 
         public String servedPath() { return servedPath; }
 
         /** Reads the asset bytes from the plugin jar, or null if missing. */
         public byte[] readBytes() {
+            if (data != null) return data;
             try (InputStream in = loader.getResourceAsStream(resource)) {
                 return in != null ? in.readAllBytes() : null;
             } catch (IOException e) {
@@ -45,6 +55,18 @@ public final class PluginAssets {
     /** Records an asset to serve. Called by item registration. */
     public static void record(String servedPath, Plugin owner, String resource) {
         ENTRIES.add(new Entry(servedPath, owner.getClass().getClassLoader(), resource));
+    }
+
+    /** Records an asset whose bytes are already in hand (a model JSON the
+     *  server rewrote, for instance). */
+    public static void recordBytes(String servedPath, byte[] data) {
+        ENTRIES.add(new Entry(servedPath, data));
+    }
+
+    /** True when an asset with this served path was already recorded. */
+    public static boolean has(String servedPath) {
+        for (Entry e : ENTRIES) if (e.servedPath.equals(servedPath)) return true;
+        return false;
     }
 
     /** All assets to push at join, in registration order. */

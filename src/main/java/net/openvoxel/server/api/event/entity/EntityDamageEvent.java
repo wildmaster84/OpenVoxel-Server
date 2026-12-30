@@ -6,13 +6,13 @@ import net.openvoxel.server.api.event.Cancellable;
 /**
  * An entity is about to take damage. Server-authoritative: the server
  * computes environmental damage (liquids, ...) and plugins can apply their
- * own via ServerInterface.damage(). Cancel to negate, or adjust the amount.
+ * own via VoxelServer.damage(). Cancel to negate, or adjust the amount.
  */
 public class EntityDamageEvent extends EntityEvent implements Cancellable {
     public enum Cause {
         /** Submerged in a damaging liquid (lava, ...). */
         LIQUID,
-        /** Applied by a plugin (ServerInterface.damage). */
+        /** Applied by a plugin ({@code VoxelServer.damage}). */
         PLUGIN
     }
 

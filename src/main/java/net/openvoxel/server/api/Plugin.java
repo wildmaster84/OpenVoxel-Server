@@ -79,6 +79,21 @@ public abstract class Plugin {
         return server.registerItem(this, name);
     }
 
+    /**
+     * Registers a custom block owned by this plugin. Model paths are
+     * resources inside the plugin jar - the server pushes them to clients
+     * at join (protocol v16):
+     * <pre>{@code registerBlock("potato")
+     *         .models("models/blocks/potato_0.json",
+     *                 "models/blocks/potato_1.json")
+     *         .solid(false)
+     *         .register();}</pre>
+     * Call from {@link #onEnable()} so the block exists before anyone joins.
+     */
+    protected final net.openvoxel.server.api.block.BlockDef registerBlock(String name) {
+        return server.registerBlock(this, name);
+    }
+
     /** This plugin's metadata from plugin.yml. */
     public final PluginMeta getDescription() { return meta; }
 

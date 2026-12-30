@@ -41,6 +41,12 @@ class PlayerImpl implements Player {
     /** Pushes a game-mode change to this player's client (GAME_MODE
      *  packet). Wired by the server (internal); null-safe. */
     public volatile java.util.function.BiConsumer<Player, Integer> gameModeSink;
+    /** Authoritative health set (setHealth). Wired by the server (internal). */
+    public volatile java.util.function.BiConsumer<Player, Float> healthSink;
+    /** Heal path (fires EntityRegainHealthEvent). Wired by the server. */
+    public volatile java.util.function.BiConsumer<Player, Float> healSink;
+    /** Live pose bits (Protocol.POSE_*). Wired by the server (internal). */
+    public volatile java.util.function.ToIntFunction<Player> poseSink;
 
     /** One in-place edit to the player's open server UI. A null field
      *  means "leave unchanged". */
@@ -151,7 +157,38 @@ class PlayerImpl implements Player {
     @Override public double getY() { return entity != null ? entity.position.y : 0; }
     @Override public double getZ() { return entity != null ? entity.position.z : 0; }
     @Override public float getHealth() { return entity != null ? entity.health : 0f; }
+    @Override public float getMaxHealth() { return entity != null ? entity.maxHealth : 0f; }
     @Override public boolean isDead() { return entity != null && entity.dead; }
+
+    @Override public void setHealth(float health) {
+        java.util.function.BiConsumer<Player, Float> sink = healthSink;
+        if (sink != null) { sink.accept(this, health); return; }
+        PlayerEntity e = entity;
+        if (e != null) e.health = Math.max(0f, Math.min(e.maxHealth, health));
+    }
+
+    @Override public void heal(float amount) {
+        java.util.function.BiConsumer<Player, Float> sink = healSink;
+        if (sink != null) { sink.accept(this, amount); return; }
+        PlayerEntity e = entity;
+        if (e != null && amount > 0f) {
+            e.health = Math.min(e.maxHealth, e.health + amount);
+        }
+    }
+
+    // ---- pose ----
+
+    @Override public boolean isSneaking() {
+        java.util.function.ToIntFunction<Player> sink = poseSink;
+        return sink != null
+                && (sink.applyAsInt(this) & net.openvoxel.engine.net.Protocol.POSE_CROUCH) != 0;
+    }
+
+    @Override public boolean isSprinting() {
+        java.util.function.ToIntFunction<Player> sink = poseSink;
+        return sink != null
+                && (sink.applyAsInt(this) & net.openvoxel.engine.net.Protocol.POSE_SPRINT) != 0;
+    }
 
     // ---- riding ----
 

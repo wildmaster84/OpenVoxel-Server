@@ -4,7 +4,8 @@ import net.openvoxel.engine.entity.Entity;
 import net.openvoxel.engine.entity.FallingBlockEntity;
 import net.openvoxel.engine.world.Chunk;
 import net.openvoxel.engine.world.block.BlockState;
-import net.openvoxel.engine.world.block.BlockType;
+import net.openvoxel.engine.world.block.Block;
+import net.openvoxel.engine.world.block.BlockRegistry;
 import net.openvoxel.engine.net.Protocol;
 import net.openvoxel.engine.net.packet.EntitySpawnPacket;
 import net.openvoxel.engine.net.packet.FallingBlockSpawn;
@@ -77,13 +78,30 @@ class ServerImpl implements Server {
         return ServerItems.item(name).ownedBy(owner);
     }
 
+    @Override public net.openvoxel.server.api.block.BlockDef registerBlock(Plugin owner, String name) {
+        return new net.openvoxel.server.api.block.BlockDef(name).ownedBy(owner);
+    }
+
+    @Override public Entity dropItem(int x, int y, int z, net.openvoxel.engine.item.ItemStack stack) {
+        if (stack == null) return null;
+        return gs.spawnDrop(stack, x + 0.5, y + 0.5, z + 0.5,
+                (Math.random() - 0.5) * 1.4, 2.0, (Math.random() - 0.5) * 1.4);
+    }
+
+    @Override public Entity dropItem(double x, double y, double z,
+                                     net.openvoxel.engine.item.ItemStack stack,
+                                     double vx, double vy, double vz) {
+        if (stack == null) return null;
+        return gs.spawnDrop(stack, x, y, z, vx, vy, vz);
+    }
+
     @Override public CommandManager getCommandManager() { return gs.commandManager; }
 
     @Override public Scheduler getScheduler() { return gs.scheduler; }
 
     @Override public long blockState(String typeName) {
-        for (BlockType t : BlockType.values()) {
-            if (t.name().equalsIgnoreCase(typeName)) {
+        for (Block t : BlockRegistry.all()) {
+            if (t.getName().equalsIgnoreCase(typeName)) {
                 return BlockState.make(t.getId());
             }
         }
@@ -92,8 +110,8 @@ class ServerImpl implements Server {
 
     @Override public String blockName(long state) {
         int id = BlockState.typeId(state);
-        if (id == BlockType.AIR.getId()) return null;
-        return BlockType.fromId(id).name().toLowerCase();
+        if (id == BlockRegistry.AIR.getId()) return null;
+        return BlockRegistry.byId(id).getName();
     }
 
     @Override public void broadcast(String message) {
@@ -159,4 +177,96 @@ class ServerImpl implements Server {
     }
 
     @Override public boolean isOnlineMode() { return gs.onlineMode; }
+
+    // ---------- server info ----------
+
+    @Override public int getMaxPlayers() { return GameServer.MAX_PLAYERS; }
+
+    @Override public int getPort() { return gs.actualPort(); }
+
+    @Override public long getUptimeMillis() {
+        return (System.nanoTime() - gs.bootNanos) / 1_000_000L;
+    }
+
+    @Override public int getDefaultGameMode() { return gs.defaultGameMode; }
+
+    @Override public void setDefaultGameMode(int mode) { gs.setDefaultGameMode(mode); }
+
+    // ---------- time ----------
+
+    @Override public long getTime() {
+        return Math.floorMod((long) gs.worldTicks, (long) net.openvoxel.engine.net.Protocol.DAY_TICKS);
+    }
+
+    @Override public void setTime(long ticks) { gs.setWorldTime(ticks); }
+
+    @Override public int getDay() {
+        return gs.worldTicks / net.openvoxel.engine.net.Protocol.DAY_TICKS;
+    }
+
+    // ---------- weather ----------
+
+    @Override public int getWeather() { return gs.forcedWeather; }
+
+    @Override public void setWeather(int weather) {
+        if (weather != Server.WEATHER_AUTO && weather != Server.WEATHER_CLEAR
+                && weather != Server.WEATHER_RAIN && weather != Server.WEATHER_SNOW) return;
+        gs.setWeatherForced(weather);
+    }
+
+    @Override public int getWeatherAt(double x, double z) { return gs.weatherFor(x, z); }
+
+    @Override public float getCloudCover() { return gs.cloudCover; }
+
+    // ---------- world info ----------
+
+    @Override public long getSeed() { return gs.world.getSeed(); }
+
+    @Override public boolean isChunkLoaded(int chunkX, int chunkZ) {
+        return gs.world.isChunkLoaded(chunkX, chunkZ);
+    }
+
+    @Override public String getBiome(double x, double z) {
+        net.openvoxel.engine.world.Biome b = gs.world.biomeAt(x, z);
+        return b != null ? b.name : null;
+    }
+
+    @Override public int getPrecipitationAt(double x, double z) {
+        return gs.world.precipitationAt(x, z);
+    }
+
+    // ---------- block entities & containers ----------
+
+    @Override public net.openvoxel.engine.world.blockentity.BlockEntity getBlockEntity(
+            int x, int y, int z) {
+        if (y < 0 || y >= Chunk.HEIGHT) return null;
+        return gs.world.getBlockEntity(x, y, z);
+    }
+
+    @Override public net.openvoxel.engine.world.blockentity.ContainerBlockEntity getContainer(
+            int x, int y, int z) {
+        net.openvoxel.engine.world.blockentity.BlockEntity be = getBlockEntity(x, y, z);
+        return be instanceof net.openvoxel.engine.world.blockentity.ContainerBlockEntity
+                ? (net.openvoxel.engine.world.blockentity.ContainerBlockEntity) be : null;
+    }
+
+    @Override public boolean openContainer(Player player, int x, int y, int z) {
+        return gs.openContainerFor(player, x, y, z);
+    }
+
+    // ---------- recipes ----------
+
+    @Override public java.util.List<net.openvoxel.engine.crafting.Recipe> getRecipes() {
+        return net.openvoxel.server.crafting.RecipeRegistry.all();
+    }
+
+    @Override public net.openvoxel.engine.crafting.Recipe getRecipe(String id) {
+        return net.openvoxel.server.crafting.RecipeRegistry.byId(id);
+    }
+
+    @Override public boolean registerRecipe(net.openvoxel.engine.crafting.Recipe recipe) {
+        if (!net.openvoxel.server.crafting.RecipeRegistry.register(recipe)) return false;
+        gs.broadcastRecipeSync();
+        return true;
+    }
 }

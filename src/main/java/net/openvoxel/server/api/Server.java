@@ -3,6 +3,10 @@ package net.openvoxel.server.api;
 import java.util.List;
 
 import net.openvoxel.engine.entity.Entity;
+import net.openvoxel.engine.crafting.Recipe;
+import net.openvoxel.engine.item.ItemStack;
+import net.openvoxel.engine.world.blockentity.BlockEntity;
+import net.openvoxel.engine.world.blockentity.ContainerBlockEntity;
 import net.openvoxel.server.api.event.entity.EntityDamageEvent;
 import net.openvoxel.server.api.item.ItemDef;
 
@@ -18,6 +22,21 @@ import net.openvoxel.server.api.item.ItemDef;
  * Chat and player lookups are safe from any thread.
  */
 public interface Server {
+
+    // ---------- constants ----------
+
+    /** Ticks in one in-game day (20 minutes at 20 tps). */
+    int DAY_TICKS = net.openvoxel.engine.net.Protocol.DAY_TICKS;
+    /** Server ticks per second. */
+    int TICKS_PER_SECOND = 20;
+    /** Weather: the random day cycle owns the weather (/weather auto). */
+    int WEATHER_AUTO = -1;
+    /** Weather: clear skies. */
+    int WEATHER_CLEAR = net.openvoxel.engine.net.Protocol.WEATHER_CLEAR;
+    /** Weather: rain (snows on cold biomes). */
+    int WEATHER_RAIN = net.openvoxel.engine.net.Protocol.WEATHER_RAIN;
+    /** Weather: snow everywhere. */
+    int WEATHER_SNOW = net.openvoxel.engine.net.Protocol.WEATHER_SNOW;
 
     // ---------- players ----------
 
@@ -46,6 +65,75 @@ public interface Server {
      * server (online mode); false means anyone can join with any name
      */
     boolean isOnlineMode();
+
+    // ---------- server info ----------
+
+    /** The server's player cap (connections above it are refused). */
+    int getMaxPlayers();
+
+    /** The TCP port the server is listening on, or -1 before it started. */
+    int getPort();
+
+    /** Milliseconds since this server instance started. */
+    long getUptimeMillis();
+
+    /** The game mode fresh players get: MODE_SURVIVAL (0) or MODE_CREATIVE (1). */
+    int getDefaultGameMode();
+
+    /** Sets the default game mode for players who join from now on.
+     *  Returning players keep their persisted mode. Invalid values are
+     *  ignored. */
+    void setDefaultGameMode(int mode);
+
+    // ---------- time ----------
+
+    /** The world clock in ticks, 0..{@link #DAY_TICKS}. 0 = sunrise,
+     *  {@code DAY_TICKS / 4} = noon, {@code DAY_TICKS / 2} = sunset,
+     *  {@code 3 * DAY_TICKS / 4} = midnight. */
+    long getTime();
+
+    /** Sets the world clock (ticks within the day, wrapped to 0..DAY_TICKS)
+     *  and pushes it to every player immediately. The clock keeps running
+     *  from the new position. */
+    void setTime(long ticks);
+
+    /** The current in-game day number (0 on the first day). */
+    int getDay();
+
+    // ---------- weather ----------
+
+    /** The forced weather form: {@link #WEATHER_AUTO} (-1) when the random
+     *  day cycle is in charge, otherwise CLEAR / RAIN / SNOW. */
+    int getWeather();
+
+    /** Forces the weather form for the whole world, or {@link #WEATHER_AUTO}
+     *  to hand it back to the random day cycle. Pushes the change to every
+     *  player immediately. */
+    void setWeather(int weather);
+
+    /** The weather form a column is actually getting right now (forced
+     *  weather, or the storm window resolved against the local biome). */
+    int getWeatherAt(double x, double z);
+
+    /** Sky cloud cover, 0..1 (eased toward the storm target each tick). */
+    float getCloudCover();
+
+    // ---------- world info ----------
+
+    /** The world seed. */
+    long getSeed();
+
+    /** True when the chunk is resident in memory (does not generate). */
+    boolean isChunkLoaded(int chunkX, int chunkZ);
+
+    /** The biome name at a world column ("plains", "snowy_taiga", ...),
+     *  or null when the column has no biome. */
+    String getBiome(double x, double z);
+
+    /** The precipitation form this column's biome gets when it storms:
+     *  WEATHER_CLEAR (dry biome), WEATHER_RAIN or WEATHER_SNOW. Ignores
+     *  whether a storm is actually running. */
+    int getPrecipitationAt(double x, double z);
 
     // ---------- services ----------
 
@@ -117,6 +205,92 @@ public interface Server {
      * which passes {@code this} for you.
      */
     ItemDef registerItem(Plugin owner, String name);
+
+    /**
+     * Spawns a ground item drop at a block position (centered, with a small
+     * random toss). Fires EntitySpawnEvent (cancel = nothing spawns).
+     * @return the spawned drop entity, or null when cancelled
+     */
+    Entity dropItem(int x, int y, int z, ItemStack stack);
+
+    /**
+     * Spawns a ground item drop at an exact world position with a velocity
+     * (blocks/second) â€” throw it, lob it, make it fly. Fires
+     * EntitySpawnEvent (cancel = nothing spawns). The client is told the
+     * velocity, so the drop follows it.
+     * @return the spawned drop entity, or null when cancelled
+     */
+    Entity dropItem(double x, double y, double z, ItemStack stack,
+                    double vx, double vy, double vz);
+
+    // ---------- blocks ----------
+
+    /**
+     * Registers a custom block owned by a plugin (protocol v16 registry
+     * sync + v14 asset push). Model paths are resources inside the plugin
+     * jar - the server namespaces them, rewrites the model JSON's texture
+     * paths and pushes everything to clients at join:
+     * <pre>{@code registerBlock(this, "potato")
+     *         .models("models/blocks/potato_0.json",
+     *                 "models/blocks/potato_1.json")
+     *         .solid(false)
+     *         .placeableOn("dirt", "grass")
+     *         .register();}</pre>
+     * Call during {@link Plugin#onEnable()} so the block exists before any
+     * player joins. Most plugins prefer {@link Plugin#registerBlock(String)}
+     * which passes {@code this} for you.
+     */
+    net.openvoxel.server.api.block.BlockDef registerBlock(Plugin owner, String name);
+
+    // ---------- block entities & containers ----------
+
+    /**
+     * The block entity at a world position (a chest's inventory, a furnace,
+     * ...), or null when the block has none.
+     */
+    BlockEntity getBlockEntity(int x, int y, int z);
+
+    /**
+     * The container block entity at a world position, or null when the
+     * block is not a container. Use {@code getContainer(x, y, z).inventory()}
+     * to read or fill its slots (the change syncs to any player who has the
+     * window open, and persists with the chunk).
+     */
+    ContainerBlockEntity getContainer(int x, int y, int z);
+
+    /**
+     * Opens a container's window on a player's client (same window a
+     * right-click opens). Trusted: no reach check, but the block must be a
+     * container and ContainerOpenEvent still fires (cancellable).
+     * @return true when the window was opened
+     */
+    boolean openContainer(Player player, int x, int y, int z);
+
+    // ---------- recipes ----------
+
+    /**
+     * Every registered station-crafting recipe (the ones shipped in
+     * {@code recipes/*.json} plus any a plugin registered).
+     */
+    List<Recipe> getRecipes();
+
+    /** One recipe by id, or null. */
+    Recipe getRecipe(String id);
+
+    /**
+     * Registers a crafting recipe at runtime and pushes the whole recipe
+     * book to every online player, so it shows up in the crafting UI
+     * immediately. The output and inputs must be known item names
+     * ("block:stone", "book", ...). Returns false (and registers nothing)
+     * when the id is already taken or an item name is unknown.
+     * <pre>{@code
+     * registerRecipe(new Recipe("gold_ingot", "Gold Ingot", "workbench", 1f,
+     *         List.of(new Recipe.Ingredient("block:gold_ore", 2)),
+     *         "block:gold_block", 1));
+     * }</pre>
+     * @return true when the recipe was added
+     */
+    boolean registerRecipe(Recipe recipe);
 
     // ---------- world ----------
 

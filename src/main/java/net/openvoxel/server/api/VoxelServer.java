@@ -34,6 +34,19 @@ import net.openvoxel.server.api.event.entity.EntityDamageEvent;
  */
 public final class VoxelServer {
 
+    /** Ticks in one in-game day (20 minutes at 20 tps). */
+    public static final int DAY_TICKS = Server.DAY_TICKS;
+    /** Server ticks per second. */
+    public static final int TICKS_PER_SECOND = Server.TICKS_PER_SECOND;
+    /** Weather: the random day cycle owns the weather. */
+    public static final int WEATHER_AUTO = Server.WEATHER_AUTO;
+    /** Weather: clear skies. */
+    public static final int WEATHER_CLEAR = Server.WEATHER_CLEAR;
+    /** Weather: rain (snows on cold biomes). */
+    public static final int WEATHER_RAIN = Server.WEATHER_RAIN;
+    /** Weather: snow everywhere. */
+    public static final int WEATHER_SNOW = Server.WEATHER_SNOW;
+
     private static volatile Server server;
 
     private VoxelServer() {}
@@ -68,6 +81,72 @@ public final class VoxelServer {
     /** true when players authenticate against the auth server (online mode). */
     public static boolean isOnlineMode() {
         return server.isOnlineMode();
+    }
+
+    // ---------- server info ----------
+
+    /** The server's player cap. */
+    public static int getMaxPlayers() { return server.getMaxPlayers(); }
+
+    /** The TCP port the server listens on (-1 before start). */
+    public static int getPort() { return server.getPort(); }
+
+    /** Milliseconds since the server started. */
+    public static long getUptimeMillis() { return server.getUptimeMillis(); }
+
+    /** The game mode fresh players get: 0 = survival, 1 = creative. */
+    public static int getDefaultGameMode() { return server.getDefaultGameMode(); }
+
+    /** Sets the game mode players get when they join from now on. */
+    public static void setDefaultGameMode(int mode) { server.setDefaultGameMode(mode); }
+
+    // ---------- time ----------
+
+    /** The world clock in ticks, 0..DAY_TICKS (0 sunrise, 6000 noon,
+     *  12000 sunset, 18000 midnight). */
+    public static long getTime() { return server.getTime(); }
+
+    /** Sets the time of day (ticks, wrapped) and pushes it to every player. */
+    public static void setTime(long ticks) { server.setTime(ticks); }
+
+    /** The current in-game day number. */
+    public static int getDay() { return server.getDay(); }
+
+    // ---------- weather ----------
+
+    /** The forced weather form, or WEATHER_AUTO (-1) when the random day
+     *  cycle is in charge. */
+    public static int getWeather() { return server.getWeather(); }
+
+    /** Forces the weather (WEATHER_CLEAR / RAIN / SNOW) or hands it back to
+     *  the random cycle (WEATHER_AUTO). Pushes to every player immediately. */
+    public static void setWeather(int weather) { server.setWeather(weather); }
+
+    /** The weather form a column is getting right now. */
+    public static int getWeatherAt(double x, double z) {
+        return server.getWeatherAt(x, z);
+    }
+
+    /** Sky cloud cover, 0..1. */
+    public static float getCloudCover() { return server.getCloudCover(); }
+
+    // ---------- world info ----------
+
+    /** The world seed. */
+    public static long getSeed() { return server.getSeed(); }
+
+    /** True when the chunk is resident in memory (does not generate). */
+    public static boolean isChunkLoaded(int chunkX, int chunkZ) {
+        return server.isChunkLoaded(chunkX, chunkZ);
+    }
+
+    /** The biome name at a column ("plains", "snowy_taiga", ...), or null. */
+    public static String getBiome(double x, double z) { return server.getBiome(x, z); }
+
+    /** The precipitation this column's biome gets when it storms:
+     *  WEATHER_CLEAR / WEATHER_RAIN / WEATHER_SNOW. */
+    public static int getPrecipitationAt(double x, double z) {
+        return server.getPrecipitationAt(x, z);
     }
 
     // ---------- services ----------
@@ -134,6 +213,60 @@ public final class VoxelServer {
     /** Deals damage to an entity (fires EntityDamageEvent; cancellable). */
     public static void damage(Entity entity, float amount, EntityDamageEvent.Cause cause) {
         server.damage(entity, amount, cause);
+    }
+
+    /** Spawns a ground item drop at a block position (fires EntitySpawnEvent).
+     *  Returns the drop entity, or null when cancelled. */
+    public static Entity dropItem(int x, int y, int z,
+                                  net.openvoxel.engine.item.ItemStack stack) {
+        return server.dropItem(x, y, z, stack);
+    }
+
+    /** Spawns a ground item drop at an exact position with a velocity
+     *  (blocks/second). Returns the drop entity, or null when cancelled. */
+    public static Entity dropItem(double x, double y, double z,
+                                  net.openvoxel.engine.item.ItemStack stack,
+                                  double vx, double vy, double vz) {
+        return server.dropItem(x, y, z, stack, vx, vy, vz);
+    }
+
+    // ---------- block entities & containers ----------
+
+    /** The block entity at a position (a chest's inventory, ...), or null. */
+    public static net.openvoxel.engine.world.blockentity.BlockEntity getBlockEntity(
+            int x, int y, int z) {
+        return server.getBlockEntity(x, y, z);
+    }
+
+    /** The container block entity at a position, or null when the block is
+     *  not a container. */
+    public static net.openvoxel.engine.world.blockentity.ContainerBlockEntity getContainer(
+            int x, int y, int z) {
+        return server.getContainer(x, y, z);
+    }
+
+    /** Opens a container's window on a player's client (no reach check;
+     *  ContainerOpenEvent still fires). Returns true when it opened. */
+    public static boolean openContainer(Player player, int x, int y, int z) {
+        return server.openContainer(player, x, y, z);
+    }
+
+    // ---------- recipes ----------
+
+    /** Every registered crafting recipe. */
+    public static java.util.List<net.openvoxel.engine.crafting.Recipe> getRecipes() {
+        return server.getRecipes();
+    }
+
+    /** One recipe by id, or null. */
+    public static net.openvoxel.engine.crafting.Recipe getRecipe(String id) {
+        return server.getRecipe(id);
+    }
+
+    /** Registers a crafting recipe at runtime and pushes the recipe book to
+     *  every online player. Returns false when the id is already taken. */
+    public static boolean registerRecipe(net.openvoxel.engine.crafting.Recipe recipe) {
+        return server.registerRecipe(recipe);
     }
 
     /** Spawns a falling-block entity at the cell (fires EntitySpawnEvent).

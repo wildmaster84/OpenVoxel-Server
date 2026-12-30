@@ -29,15 +29,15 @@ public class LiquidFlowEvent extends Event implements Cancellable {
     public long getNewState() { return newState; }
 
     /** The block type entering the cell. */
-    public net.openvoxel.engine.world.block.BlockType getNewBlock() {
-        return net.openvoxel.engine.world.block.BlockType.fromId(
+    public net.openvoxel.engine.world.block.Block getNewBlock() {
+        return net.openvoxel.engine.world.block.BlockRegistry.byId(
                 net.openvoxel.engine.world.block.BlockState.typeId(newState));
     }
 
     /** True when the sim is removing liquid from this cell (support lost). */
     public boolean isDecay() {
         return net.openvoxel.engine.world.block.BlockState.typeId(newState)
-                == net.openvoxel.engine.world.block.BlockType.AIR.getId();
+                == net.openvoxel.engine.world.block.BlockRegistry.AIR.getId();
     }
 
     /** Liquid level of the new state (0 = source, 1-7 = flowing). */

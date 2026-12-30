@@ -70,6 +70,7 @@ import net.openvoxel.engine.net.packet.ContainerOpenPacket;
 import net.openvoxel.engine.net.packet.CraftRequestPacket;
 import net.openvoxel.engine.net.packet.CraftResultPacket;
 import net.openvoxel.engine.net.packet.CreativeSetHeldPacket;
+import net.openvoxel.engine.net.packet.PickBlockPacket;
 import net.openvoxel.engine.net.packet.DebugSpawn;
 import net.openvoxel.engine.net.packet.EntityHandsPacket;
 import net.openvoxel.engine.net.packet.EntityRemovePacket;
@@ -111,7 +112,8 @@ import net.openvoxel.engine.net.packet.UiUpdatePacket;
 import net.openvoxel.engine.net.packet.WeatherPacket;
 import net.openvoxel.engine.world.AbstractBlock;
 import net.openvoxel.engine.world.block.BlockState;
-import net.openvoxel.engine.world.block.BlockType;
+import net.openvoxel.engine.world.block.Block;
+import net.openvoxel.engine.world.block.BlockRegistry;
 import net.openvoxel.engine.world.block.LiquidProperties;
 import net.openvoxel.engine.world.blockentity.BlockEntity;
 import net.openvoxel.engine.world.blockentity.ContainerBlockEntity;
@@ -139,7 +141,7 @@ import net.openvoxel.server.api.VoxelServer;
 public class GameServer {
     public static final int DEFAULT_PORT = 25565;
     public static final int MAX_PLAYERS = 20;
-    private static final int VIEW_DISTANCE = 8;
+    private static final int VIEW_DISTANCE = 64;
     /** Spawn position (block coords). Chunk streaming centers on this. */
     private static final float SPAWN_X = 8f, SPAWN_Z = 8f;
 
@@ -194,7 +196,11 @@ public class GameServer {
      *  back on every TIME push: the sun rose, froze, jumped back, repeat.
      *  Deriving the clock from the wall makes a day exactly 20 minutes
      *  and the sun seamless. */
-    final long clockStartNanos = System.nanoTime();
+    volatile long clockStartNanos = System.nanoTime();
+    /** World ticks the current anchor starts at (setWorldTime rewrites it). */
+    volatile int clockBaseTicks = 2000;
+    /** Server boot time, for getUptimeMillis (never re-anchored). */
+    final long bootNanos = System.nanoTime();
     // Per-day rain: each day rolls once — base 25%, +15% per consecutive dry
     // day before it (capped 85%), so a dry streak makes rain increasingly
     // likely. A rain day gets ONE ~4-6 min window at a random time (day or
@@ -250,7 +256,8 @@ public class GameServer {
      *  rain window so the sky telegraphs the storm — and push per-player
      *  state at most every 2 s. */
     private void tickWeather(int tickCount) {
-        worldTicks = 2000 + (int) ((System.nanoTime() - clockStartNanos) / 50_000_000L);
+        worldTicks = clockBaseTicks
+                + (int) ((System.nanoTime() - clockStartNanos) / 50_000_000L);
         int day = worldTicks / Protocol.DAY_TICKS;
         if (day != lastDay) {
             lastDay = day;
@@ -526,7 +533,10 @@ public class GameServer {
         // Drops persisted with the world rejoin the sim, so their despawn
         // timers and pickup keep working across a restart.
         for (Entity e : world.entities()) {
-            if (e instanceof ItemEntity) itemEntities.put(e.entityId, (ItemEntity) e);
+            if (e instanceof ItemEntity) {
+                itemEntities.put(e.entityId, (ItemEntity) e);
+                wireItemVelocity((ItemEntity) e);
+            }
         }
         listener = new ServerSocket(port);
         Thread t = new Thread(this::acceptLoop, "openvoxel-server");
@@ -821,7 +831,7 @@ public class GameServer {
                 continue;
             }
             if (conn.pendingChunks.contains(k)) continue; // in flight
-            submitChunkStream(conn, (int) (k >> 32), (int) (long) k);
+            if (!submitChunkStream(conn, (int) (k >> 32), (int) (long) k)) break; // queue full
             submitted++;
         }
         return submitted;
@@ -833,13 +843,19 @@ public class GameServer {
      *  frame (see ClientConn.sendBlockUpdate). If the pool rejects the
      *  task (saturated queue / shutdown), the registration is rolled back
      *  and the chunk stays in the unsent set for the next crossing. */
-    private void submitChunkStream(ClientConn conn, int cx, int cz) {
+    private boolean submitChunkStream(ClientConn conn, int cx, int cz) {
         long key = ChunkKey.key(cx, cz);
         conn.pendingChunks.add(key);
         boolean ok = false;
         try {
             chunkStreamPool.execute(() -> genAndSendChunk(conn, cx, cz, key));
             ok = true;
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            // Queue saturated: a full 32-chunk view square is 4225 chunks,
+            // far more than the 512-slot queue. Not an error — the chunk
+            // stays in the unsent set and pumpUnsent() retries it as the
+            // queue drains. Never let this escape and kill the reader thread.
+            return false;
         } finally {
             if (!ok) {
                 synchronized (conn.streamLock) {
@@ -847,6 +863,23 @@ public class GameServer {
                     flushHeldUpdates(conn, key);
                 }
             }
+        }
+        return true;
+    }
+
+    /** Tops the pool back up after a chunk completes: submits one more
+     *  unsent chunk if any is waiting. Lets a large view square drain
+     *  through the bounded queue without ever blocking the caller. */
+    private void pumpUnsent(ClientConn conn) {
+        if (conn.unsent.isEmpty()) return;
+        for (Long k : conn.unsent) {
+            if (conn.sentChunks.contains(k)) {
+                conn.unsent.remove(k);
+                continue;
+            }
+            if (conn.pendingChunks.contains(k)) continue;
+            submitChunkStream(conn, (int) (k >> 32), (int) (long) k);
+            return;
         }
     }
 
@@ -892,6 +925,8 @@ public class GameServer {
                 flushHeldUpdates(conn, key);
             }
             System.err.println("[server] chunk stream failed for " + cx + "," + cz + ": " + t);
+        } finally {
+            pumpUnsent(conn);
         }
     }
 
@@ -947,7 +982,7 @@ public class GameServer {
     }
 
     /** Process pending falls from the sim, tick active falling entities,
-     *  and convert landed ones back to world blocks. */
+     *  and convert landed ones back to world BlockRegistry. */
     private void tickFallingEntities() {
         // 1. Drain new falls: remove the block from the world, spawn the entity.
         java.util.List<FallingBlockSimulator.PendingFall> falls = fallSim.drainPending();
@@ -972,9 +1007,9 @@ public class GameServer {
                 // Remove the block from the world (the entity replaces it).
                 world.setBlock(f.x, f.y, f.z,
                         new AbstractBlock(BlockState.make(
-                                BlockType.AIR.getId())));
+                                BlockRegistry.AIR.getId())));
                 broadcastBlockUpdate(f.x, f.y, f.z,
-                        BlockState.make(BlockType.AIR.getId()));
+                        BlockState.make(BlockRegistry.AIR.getId()));
 
                 world.addEntity(ent);
                 fallingEntities.put(ent.entityId, ent);
@@ -997,14 +1032,14 @@ public class GameServer {
                     stack[sUpAxis] += sUpSign;
                     if (stack[1] < 0 || stack[1] >= Chunk.HEIGHT) break;
                     long st = world.getState(stack[0], stack[1], stack[2]);
-                    if (!BlockType.fromId(
+                    if (!BlockRegistry.byId(
                             BlockState.typeId(st)).isFallingBlock()) break;
                     fallSim.schedule(stack[0], stack[1], stack[2]);
                 }
             }
         }
 
-        // 2. Tick active entities, convert landed ones back to blocks.
+        // 2. Tick active entities, convert landed ones back to BlockRegistry.
         if (fallingEntities.isEmpty()) return;
         java.util.Iterator<java.util.Map.Entry<Integer, FallingBlockEntity>> it
                 = fallingEntities.entrySet().iterator();
@@ -1026,7 +1061,7 @@ public class GameServer {
             int[] belowCell = {bx, by, bz};
             belowCell[upAxis] -= upSign;
             boolean belowOutOfWorld = belowCell[1] < 0 || belowCell[1] >= Chunk.HEIGHT;
-            if (belowOutOfWorld || BlockType.fromId(
+            if (belowOutOfWorld || BlockRegistry.byId(
                     BlockState.typeId(world.getState(
                             belowCell[0], belowCell[1], belowCell[2]))).isSolid()) {
                 // The ride is becoming a solid block: put passengers down first.
@@ -1068,7 +1103,7 @@ public class GameServer {
     /** Spawns a ground drop with an initial toss velocity. The spawn
      *  gate is EntitySpawnEvent (cancel = nothing spawns), matching the
      *  falling-block helper. Returns the live entity, null on a veto. */
-    private ItemEntity spawnDrop(ItemStack stack, double x, double y, double z,
+    ItemEntity spawnDrop(ItemStack stack, double x, double y, double z,
                                  double vx, double vy, double vz) {
         if (stack == null || stack.count() <= 0) return null;
         ItemEntity ent = new ItemEntity(stack);
@@ -1082,8 +1117,20 @@ public class GameServer {
         }
         world.addEntity(ent);
         itemEntities.put(ent.entityId, ent);
+        wireItemVelocity(ent);
         broadcastDropSpawn(ent);
         return ent;
+    }
+
+    /** Plugin velocity changes on a ground drop (throw it, lob it) hit the
+     *  wire immediately; clients integrate the new trajectory from there. */
+    void wireItemVelocity(ItemEntity ent) {
+        ent.velocitySink = e -> {
+            EntityVelocityPacket p = new EntityVelocityPacket();
+            p.entityId = e.entityId;
+            p.vx = e.velocity.x; p.vy = e.velocity.y; p.vz = e.velocity.z;
+            broadcastToJoined(p);
+        };
     }
 
     /** Player-initiated drop (click-drop, cursor return): spawned at the
@@ -1180,6 +1227,7 @@ public class GameServer {
         fresh.pickupDelay = old.pickupDelay;
         world.addEntity(fresh);
         itemEntities.put(fresh.entityId, fresh);
+        wireItemVelocity(fresh);
         broadcastDropSpawn(fresh);
         return fresh;
     }
@@ -1403,7 +1451,7 @@ public class GameServer {
             int by = (int) Math.floor(pe.position.y);
             int bz = (int) Math.floor(pe.position.z);
             long feet = (by >= 0 && by < Chunk.HEIGHT) ? world.getState(bx, by, bz) : 0L;
-            BlockType liquid = BlockType.fromId(
+            Block liquid = BlockRegistry.byId(
                     BlockState.typeId(feet));
             float dmg = LiquidProperties.of(liquid.getId()).damagePerTick;
             if (dmg > 0f) {
@@ -1477,7 +1525,7 @@ public class GameServer {
 
     /**
      * The single damage path: event → apply → death check → health push.
-     * Plugin damage (ServerInterface.damage) and environmental damage both
+     * Plugin damage (VoxelServer.damage) and environmental damage both
      * come through here.
      */
     private void damageEntity(ClientConn c, Entity ent, float amount,
@@ -1524,6 +1572,94 @@ public class GameServer {
 
     /** Plugin view of this server. */
     private final Server pluginApi = new ServerImpl(this);
+
+    // ------------------------------------------------------------------
+    // Plugin API helpers: server info, time, weather, containers, health.
+    // ------------------------------------------------------------------
+
+    /** The connection currently driving a plugin Player handle, or null. */
+    ClientConn connFor(Player p) {
+        if (p == null) return null;
+        for (ClientConn c : clients) {
+            if (c.pluginPlayer() == p) return c;
+        }
+        return null;
+    }
+
+    /** Plugin API: set a player's health outright (clamped). Zero health
+     *  goes through the damage path so the death events still fire. */
+    void setHealthFromApi(Player p, float health) {
+        ClientConn c = connFor(p);
+        if (c == null) return;
+        PlayerEntity pe = c.playerEntity;
+        if (pe == null || pe.dead || !c.joined) return;
+        float h = Math.max(0f, Math.min(pe.maxHealth, health));
+        if (h <= 0f) {
+            damageEntity(c, pe, pe.health, EntityDamageEvent.Cause.PLUGIN);
+            return;
+        }
+        pe.health = h;
+        c.pushHealth();
+    }
+
+    /** Plugin API: heal a player (fires EntityRegainHealthEvent CUSTOM). */
+    void healFromApi(Player p, float amount) {
+        ClientConn c = connFor(p);
+        if (c == null) return;
+        PlayerEntity pe = c.playerEntity;
+        if (pe == null || pe.dead || !c.joined) return;
+        if (!(amount > 0f)) return;
+        int whole = Math.max(1, Math.round(amount));
+        PluginManager pm = plugins;
+        if (pm != null) {
+            EntityRegainHealthEvent he = new EntityRegainHealthEvent(
+                    pe, whole, EntityRegainHealthEvent.Reason.CUSTOM);
+            pm.post(he);
+            if (he.isCancelled()) return;
+            whole = he.getAmount();
+        }
+        if (whole <= 0) return;
+        pe.health = Math.min(pe.maxHealth, pe.health + whole);
+        c.pushHealth();
+    }
+
+    /** Plugin API: set the time of day (ticks within the current day,
+     *  wrapped). Re-anchors the wall clock and pushes TIME to every player. */
+    void setWorldTime(long ticks) {
+        int day = worldTicks / Protocol.DAY_TICKS;
+        int t = (int) Math.floorMod(ticks, (long) Protocol.DAY_TICKS);
+        clockBaseTicks = day * Protocol.DAY_TICKS + t;
+        clockStartNanos = System.nanoTime();
+        worldTicks = clockBaseTicks;
+        lastDay = day; // same day: keep the rolled rain window
+        for (ClientConn c : clients) {
+            if (c.joined) c.pushTime();
+        }
+    }
+
+    /** Plugin API: force the weather form (or WEATHER_AUTO) and push it. */
+    void setWeatherForced(int weather) {
+        forcedWeather = weather;
+        for (ClientConn c : clients) {
+            if (!c.joined) continue;
+            c.pushWeather();
+            c.pushClouds();
+        }
+    }
+
+    /** Plugin API: open a container window on a player's client. */
+    boolean openContainerFor(Player p, int x, int y, int z) {
+        ClientConn c = connFor(p);
+        return c != null && c.openContainerFromPlugin(x, y, z);
+    }
+
+    /** Plugin API: push the whole recipe book to every online player
+     *  (after a runtime recipe registration). */
+    void broadcastRecipeSync() {
+        for (ClientConn c : clients) {
+            if (c.joined) c.sendRecipeSync();
+        }
+    }
 
     /** Wires a falling entity so plugin velocity changes (thrown blocks)
      *  hit the wire immediately; clients integrate the new trajectory. */
@@ -1967,6 +2103,19 @@ public class GameServer {
             send(p);
         }
 
+        /** v16: pushes the plugin block definitions. Sent after the asset
+         *  push so the client can load each block's model JSON from its
+         *  asset cache as it registers. */
+        private void sendBlockRegistry() {
+            java.util.List<net.openvoxel.engine.world.block.BlockRegistry.SyncedDef> defs =
+                    net.openvoxel.server.api.block.BlockDef.registered();
+            if (defs.isEmpty()) return;
+            net.openvoxel.engine.net.packet.BlockRegistryPacket p =
+                    new net.openvoxel.engine.net.packet.BlockRegistryPacket();
+            p.defs.addAll(defs);
+            send(p);
+        }
+
         /** Left click: pick up the whole stack / place the whole cursor /
          *  merge into a stackable slot / swap different stacks (only when
          *  the cursor stack may sit in the slot). */
@@ -2097,6 +2246,53 @@ public class GameServer {
          *  didn't confirm — validate, resolve, apply MC-style cursor
          *  semantics, then answer with a delta of everything the click
          *  touched (which also heals rejected and no-op clicks). */
+        /** Middle-click pick block. Creative grants a single item in the main
+         *  hand; survival never grants anything: it points the hotbar selector
+         *  at the item if it is already in the hotbar, otherwise swaps it into
+         *  the selected hotbar slot, otherwise does nothing. */
+        private void handlePickBlock(int typeId) {
+            PlayerEntity pe = playerEntity;
+            if (!joined || pe == null || pe.dead) return;
+            Block bt = BlockRegistry.byId(typeId);
+            if (bt == BlockRegistry.AIR) return;
+            Block picked = bt.pickResult() != bt ? bt.pickResult() : bt;
+            Material mat = Material.byName(
+                    "block:" + picked.getName());
+            if (mat == null) return;
+            ItemStack wanted = ItemFactory.create(mat).count(1).build();
+            if (pe.gameMode == net.openvoxel.engine.net.Protocol.MODE_CREATIVE) {
+                pe.setMainHand(wanted);
+                return;
+            }
+            Inventory inv = pe.inventory();
+            int hotStart = PlayerEntity.MAIN_HAND_SLOT;
+            int hotEnd = Math.min(hotStart + 10, inv.size());
+            int selSlot = hotStart + pe.hotbarSelection();
+            if (selSlot >= inv.size()) return;
+            // 1) already in the hotbar -> just move the selector to it.
+            for (int i = hotStart; i < hotEnd; i++) {
+                ItemStack s = inv.get(i);
+                if (s != null && s.material() == mat) {
+                    if (pe.hotbarSelection() != i - hotStart) {
+                        pe.setHotbarSelection(i - hotStart);
+                        inventoryDirty = true; // the sync carries the selection
+                    }
+                    return;
+                }
+            }
+            // 2) in the main inventory -> swap it into the selected hotbar slot.
+            for (int i = 0; i < hotStart && i < inv.size(); i++) {
+                ItemStack s = inv.get(i);
+                if (s != null && s.material() == mat) {
+                    ItemStack displaced = inv.get(selSlot);
+                    inv.set(i, displaced);
+                    inv.set(selSlot, s);
+                    return;
+                }
+            }
+            // 3) not carried -> nothing to pick.
+        }
+
         private void handleSlotClick(int windowId, int slotId, int action) {
             PlayerEntity pe = playerEntity;
             if (!joined || pe == null || pe.dead) return;
@@ -2195,25 +2391,34 @@ public class GameServer {
          *  reach and that the block entity really is a container, then
          *  opens the window: CONTAINER_OPEN + a full sync of its layout. */
         private void openContainerWindow(int x, int y, int z) {
+            openContainerWindow(x, y, z, true);
+        }
+
+        /** Plugin-initiated open: trusted, so no reach check. */
+        boolean openContainerFromPlugin(int x, int y, int z) {
+            return openContainerWindow(x, y, z, false);
+        }
+
+        private boolean openContainerWindow(int x, int y, int z, boolean checkReach) {
             PlayerEntity pe = playerEntity;
-            if (!joined || pe == null || pe.dead) return;
+            if (!joined || pe == null || pe.dead) return false;
             // Reach: Chebyshev distance to the block center (8 blocks,
             // generous for lag) — mirrors the SET_BLOCK reach check.
-            if (hasPos) {
+            if (checkReach && hasPos) {
                 double dx = Math.abs(px - (x + 0.5));
                 double dy = Math.abs(py - (y + 0.5));
                 double dz = Math.abs(pz - (z + 0.5));
-                if (Math.max(dx, Math.max(dy, dz)) > 8.0) return;
+                if (Math.max(dx, Math.max(dy, dz)) > 8.0) return false;
             }
             BlockEntity be = world.getBlockEntity(x, y, z);
-            if (!(be instanceof ContainerBlockEntity)) return;
+            if (!(be instanceof ContainerBlockEntity)) return false;
             if (plugins != null && pluginPlayer != null) {
                 ContainerBlockEntity cbe = (ContainerBlockEntity) be;
                 ContainerOpenEvent coe = new ContainerOpenEvent(pluginPlayer, x, y, z,
                         cbe.customName() != null ? cbe.customName() : "Container",
                         cbe.inventory().size());
                 plugins.post(coe);
-                if (coe.isCancelled()) return;
+                if (coe.isCancelled()) return false;
             }
             if (openWindowId != 0) closeContainerWindow(false); // replace the open window
             openContainer = (ContainerBlockEntity) be;
@@ -2229,6 +2434,7 @@ public class GameServer {
             cop.size = inv.size();
             send(cop);
             sendFullSync(openWindowId);
+            return true;
         }
 
         /** Tears down the open window (client ESC, window replace,
@@ -2489,6 +2695,13 @@ public class GameServer {
                     gm.mode = mode;
                     send(gm);
                 };
+                // Health API: authoritative set + heal (heal fires
+                // EntityRegainHealthEvent CUSTOM, setHealth(0) kills through
+                // the damage path).
+                pluginPlayer.healthSink = (pl, h) -> setHealthFromApi(pl, h);
+                pluginPlayer.healSink = (pl, amt) -> healFromApi(pl, amt);
+                // Pose bits (sneak/sprint) for Player.isSneaking/isSprinting.
+                pluginPlayer.poseSink = pl -> poseFlags;
                 // Plugin give(): fills the inventory, tosses the overflow at
                 // the player's feet like any world drop (also see /give).
                 pluginPlayer.giveSink = (pl, stack) -> {
@@ -2662,7 +2875,7 @@ public class GameServer {
                 // stack-bearing packet (INV sync, hands, drops) so the
                 // client can resolve material ids. Block items are never
                 // synced - the client derives them from the shared
-                // BlockType enum.
+                // Block enum.
                 sendItemRegistry();
                 // Station crafting: the recipe book rides right behind the
                 // item registry so the client can resolve every recipe's
@@ -2683,6 +2896,10 @@ public class GameServer {
                     ap.bytes = bytes;
                     send(ap);
                 }
+                // v16: plugin block definitions ride right behind the asset
+                // push (their model JSON is already in the client's cache)
+                // and ahead of every chunk packet.
+                sendBlockRegistry();
                 // Join announcement, atomic: the loop covers players who
                 // announced before us, the broadcast covers everyone after —
                 // the lock makes "before" well-defined, so no duplicates.
@@ -2752,11 +2969,11 @@ public class GameServer {
                 // window 0 (the entity's stacks persisted across restarts).
                 playerEntity.inventory().setDirtyListener(() -> inventoryDirty = true);
                 sendFullSync(0);
-                int sent = streamChunksAround(this,
-                        Math.floorDiv((int) jx, Chunk.SIZE),
-                        Math.floorDiv((int) jz, Chunk.SIZE));
-                System.out.println("[server] " + username + " joined (" + ip
-                        + ", queued " + sent + " chunks)");
+        streamChunksAround(this,
+                Math.floorDiv((int) jx, Chunk.SIZE),
+                Math.floorDiv((int) jz, Chunk.SIZE));
+        System.out.println("[server] " + username + " joined (" + ip
+                + ", queued " + unsent.size() + " chunks)");
 
                 // Read loop.
                 while (running) {
@@ -2793,14 +3010,14 @@ public class GameServer {
                             // structural check passed — the desynced door),
                             // and the consumption check would eat an item per
                             // toggle.
-                            boolean isPlacement = BlockState.typeId(prev) == BlockType.AIR.getId()
-                                    || BlockType.fromId(BlockState.typeId(prev)).isLiquid();
+                            boolean isPlacement = BlockState.typeId(prev) == BlockRegistry.AIR.getId()
+                                    || BlockRegistry.byId(BlockState.typeId(prev)).isLiquid();
                             if (isPlacement
-                                    && BlockState.typeId(state) != BlockType.AIR.getId()
+                                    && BlockState.typeId(state) != BlockRegistry.AIR.getId()
                                     && playerEntity != null) {
                                 ItemStack hand = playerEntity.mainHand();
                                 int placedType = BlockState.typeId(state);
-                                BlockType heldBlock = hand != null && hand.material() != null
+                                Block heldBlock = hand != null && hand.material() != null
                                         && hand.material().behavior() == Material.Behavior.PLACE_BLOCK
                                         ? hand.material().block() : null;
                                 boolean allowed = heldBlock != null
@@ -2821,7 +3038,7 @@ public class GameServer {
                             }
                             if (plugins != null) {
                                 boolean isAir = BlockState.typeId(state)
-                                        == BlockType.AIR.getId();
+                                        == BlockRegistry.AIR.getId();
                                 // Interact fires first: cancelling it stops the
                                 // whole interaction, not just the world edit.
                                 PlayerInteractEvent ie = new PlayerInteractEvent(pluginPlayer,
@@ -2847,11 +3064,11 @@ public class GameServer {
                             // place-block material (BLOCK_ITEM_BASE + id).
                             if (playerEntity != null
                                     && playerEntity.gameMode == Protocol.MODE_SURVIVAL
-                                    && BlockState.typeId(state) == BlockType.AIR.getId()) {
+                                    && BlockState.typeId(state) == BlockRegistry.AIR.getId()) {
                                 int prevTid = BlockState.typeId(prev);
-                                BlockType prevType = BlockType.fromId(prevTid);
+                                Block prevType = BlockRegistry.byId(prevTid);
                                 // No drop for air or liquids.
-                                if (prevTid != BlockType.AIR.getId()
+                                if (prevTid != BlockRegistry.AIR.getId()
                                         && !prevType.isLiquid()) {
                                     Material mat = Material.byId(
                                             Material.BLOCK_ITEM_BASE + prevTid);
@@ -2873,7 +3090,7 @@ public class GameServer {
                             if (isPlacement
                                     && playerEntity != null
                                     && playerEntity.gameMode == net.openvoxel.engine.net.Protocol.MODE_SURVIVAL
-                                    && BlockState.typeId(state) != BlockType.AIR.getId()) {
+                                    && BlockState.typeId(state) != BlockRegistry.AIR.getId()) {
                                 ItemStack hand = playerEntity.mainHand();
                                 if (hand != null) {
                                     int slot = net.openvoxel.engine.entity.PlayerEntity.MAIN_HAND_SLOT
@@ -2906,11 +3123,15 @@ public class GameServer {
                                 if (DEBUG) System.out.println("[server] rejected CREATIVE_SET_HELD from survival player " + username);
                                 break;
                             }
-                            BlockType bt = BlockType.fromId(typeId);
-                            if (bt == BlockType.AIR) break;
+                            Block bt = BlockRegistry.byId(typeId);
+                            if (bt == BlockRegistry.AIR) break;
                             cpe.setMainHand(ItemFactory.create(
-                                    "block:" + bt.name().toLowerCase(java.util.Locale.ROOT))
-                                    .count(64).build());
+                                    "block:" + bt.getName())
+                                    .count(1).build());
+                            break;
+                        }
+                        case Protocol.PICK_BLOCK: {
+                            handlePickBlock(((PickBlockPacket) pk).blockTypeId);
                             break;
                         }
                         case Protocol.PLAYER_POS: {
@@ -3292,7 +3513,7 @@ public class GameServer {
         world.getChunk(0, 0); // make sure the spawn chunk exists
         for (int y = Chunk.HEIGHT - 1; y > 0; y--) {
         long state = world.getBlock(8, y, 8).getState();
-            BlockType t = BlockType.fromId(
+            Block t = BlockRegistry.byId(
                     BlockState.typeId(state));
             if (t.isSolid() && !t.isLiquid()) return y + 2.0f;
         }

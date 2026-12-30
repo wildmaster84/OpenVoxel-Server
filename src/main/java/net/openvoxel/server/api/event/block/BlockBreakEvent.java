@@ -20,8 +20,8 @@ public class BlockBreakEvent extends BlockEvent implements Cancellable {
     public long getPreviousState() { return previousState; }
 
     /** The actual block type being removed. */
-    public net.openvoxel.engine.world.block.BlockType getBlock() {
-        return net.openvoxel.engine.world.block.BlockType.fromId(
+    public net.openvoxel.engine.world.block.Block getBlock() {
+        return net.openvoxel.engine.world.block.BlockRegistry.byId(
                 net.openvoxel.engine.world.block.BlockState.typeId(previousState));
     }
 

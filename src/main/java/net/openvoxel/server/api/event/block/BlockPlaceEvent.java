@@ -27,14 +27,14 @@ public class BlockPlaceEvent extends BlockEvent implements Cancellable {
     public long getNewState() { return newState; }
 
     /** The actual block type being placed (follows setNewState). */
-    public net.openvoxel.engine.world.block.BlockType getBlock() {
-        return net.openvoxel.engine.world.block.BlockType.fromId(
+    public net.openvoxel.engine.world.block.Block getBlock() {
+        return net.openvoxel.engine.world.block.BlockRegistry.byId(
                 net.openvoxel.engine.world.block.BlockState.typeId(newState));
     }
 
     /** What the cell held before, as a type. */
-    public net.openvoxel.engine.world.block.BlockType getPreviousBlock() {
-        return net.openvoxel.engine.world.block.BlockType.fromId(
+    public net.openvoxel.engine.world.block.Block getPreviousBlock() {
+        return net.openvoxel.engine.world.block.BlockRegistry.byId(
                 net.openvoxel.engine.world.block.BlockState.typeId(previousState));
     }
 

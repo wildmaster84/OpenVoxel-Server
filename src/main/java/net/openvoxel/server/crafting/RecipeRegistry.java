@@ -81,6 +81,24 @@ public final class RecipeRegistry {
         return BY_ID.get(id);
     }
 
+    /** Registers a recipe at runtime (plugin API). A duplicate id is
+     *  refused rather than silently replacing the shipped recipe. */
+    public static synchronized boolean register(Recipe r) {
+        if (r == null || r.id == null || r.id.isBlank()) return false;
+        if (BY_ID.containsKey(r.id)) return false;
+        if (Material.byName(r.outputItem) == null) return false;
+        for (Recipe.Ingredient in : r.inputs) {
+            if (in == null || Material.byName(in.item) == null) return false;
+        }
+        BY_ID.put(r.id, r);
+        return true;
+    }
+
+    /** Removes a recipe by id. Returns true when one was removed. */
+    public static synchronized boolean unregister(String id) {
+        return BY_ID.remove(id) != null;
+    }
+
     private static void seedDefaults(File dir) {
         for (String name : DEFAULT_FILES) {
             try (InputStream in = RecipeRegistry.class.getResourceAsStream("/recipes/" + name + ".json")) {
