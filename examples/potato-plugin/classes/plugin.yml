@@ -1,0 +1,4 @@
+name: Potato
+main: potato.PotatoPlugin
+version: 1.0
+description: Custom block example - registers a growable potato block

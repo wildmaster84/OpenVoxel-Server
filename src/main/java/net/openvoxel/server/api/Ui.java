@@ -79,14 +79,26 @@ import net.openvoxel.server.api.Plugin;
 public final class Ui {
     static final int LABEL = 1, BUTTON = 2, TEXT_FIELD = 3, TOGGLE = 4,
             CHOICE = 5, PROGRESS = 6, SPACER = 7, SEPARATOR = 8,
-            IMAGE = 9, RECT = 10, WINDOW = 11;
+            IMAGE = 9, RECT = 10, WINDOW = 11, SLIDER = 12, SCROLLBOX = 13,
+            INVENTORY_GRID = 14, ITEM_SLOT = 15, SCALEBOX = 16, HBOX = 17,
+            VBOX = 18, PANEL = 19, PING_BARS = 20, PLAYER_PREVIEW = 21,
+            MENU_BACKDROP = 22, NETWORK_BACKDROP = 23;
 
     static final class Element {
         final int type;
-        final String id, text, value, extra;
+        final String id, text, value;
+        String extra;
         int x, y, w, h; // % of panel; all-zero = automatic flow
-        String windowId = ""; // window group; "" = root panel layer
+        String windowId = ""; // parent window/group id; "" = root panel layer
         int color = -1; // text color 0xRRGGBB; -1 = theme default (v15)
+        // ---- v16 widget options ----
+        String bgColor = "";    // "#RRGGBB[AA]"; "" = theme default
+        String hoverColor = ""; // "#RRGGBB[AA]"; "" = theme default
+        int textScale = 100;    // percent 50..250
+        int align = 0;          // label align 0 left / 1 center / 2 right
+        int weight = 0;         // container child fill weight 0..100
+        int pad = 0;            // container child padding px 0..64
+        int crossAlign = 0;     // container cross-axis 0 fill 1 start 2 center 3 end
         Element(int type, String id, String text, String value, String extra) {
             this.type = type; this.id = id; this.text = text;
             this.value = value; this.extra = extra;
@@ -137,6 +149,13 @@ public final class Ui {
             oe.x = e.x; oe.y = e.y; oe.w = e.w; oe.h = e.h;
             oe.windowId = e.windowId;
             oe.color = e.color;
+            oe.bgColor = e.bgColor;
+            oe.hoverColor = e.hoverColor;
+            oe.textScale = e.textScale;
+            oe.align = e.align;
+            oe.weight = e.weight;
+            oe.pad = e.pad;
+            oe.crossAlign = e.crossAlign;
             p.elements.add(oe);
         }
     }
@@ -289,11 +308,220 @@ public final class Ui {
          *  {@link #window(String, String)}. Its at() position is then in
          *  percent of the window's content area instead of the panel. */
         public Builder inWindow(String windowId) {
+            return inGroup(windowId);
+        }
+
+        /** Puts the PREVIOUS element inside a container group: a window
+         *  ({@link #window(String, String)}), or one of the layout
+         *  containers ({@link #panel}, {@link #scaleBox}, {@link #vbox},
+         *  {@link #hbox}, {@link #scrollBox}). The group must be declared
+         *  BEFORE its children. */
+        public Builder inGroup(String groupId) {
             if (elements.isEmpty()) {
-                throw new IllegalStateException("inWindow() with no preceding element");
+                throw new IllegalStateException("inGroup() with no preceding element");
             }
-            elements.get(elements.size() - 1).windowId = id(windowId);
+            elements.get(elements.size() - 1).windowId = id(groupId);
             return this;
+        }
+
+        // ---- v16 widget options ----
+
+        /** Text scale of the PREVIOUS text-bearing element, in percent
+         *  (50..250; 100 = default). */
+        public Builder textScale(int pct) {
+            last("textScale");
+            elements.get(elements.size() - 1).textScale = clamp(pct, 50, 250);
+            return this;
+        }
+
+        /** Horizontal text alignment of the PREVIOUS label: 0 left (default),
+         *  1 center, 2 right. The label spans its element box, so this
+         *  matters for positioned elements and container children. */
+        public Builder align(int align) {
+            last("align");
+            elements.get(elements.size() - 1).align = clamp(align, 0, 2);
+            return this;
+        }
+
+        /** Background and hover colors of the PREVIOUS button-family element
+         *  ("#RRGGBB" or "#RRGGBBAA"; "" keeps the theme default). */
+        public Builder colors(String bg, String hover) {
+            last("colors");
+            if (bg != null && !bg.isEmpty()) validateColor(bg);
+            if (hover != null && !hover.isEmpty()) validateColor(hover);
+            Element e = elements.get(elements.size() - 1);
+            e.bgColor = bg == null ? "" : bg;
+            e.hoverColor = hover == null ? "" : hover;
+            return this;
+        }
+
+        /** Fill weight (0..100) of the PREVIOUS element inside a stacking
+         *  container (vbox/hbox/scrollBox): 0 = desired size, 100 = take the
+         *  remaining space. */
+        public Builder weight(int weight) {
+            last("weight");
+            elements.get(elements.size() - 1).weight = clamp(weight, 0, 100);
+            return this;
+        }
+
+        /** Padding in px (0..64) around the PREVIOUS container child. */
+        public Builder padding(int pad) {
+            last("padding");
+            elements.get(elements.size() - 1).pad = clamp(pad, 0, 64);
+            return this;
+        }
+
+        /** Cross-axis alignment of the PREVIOUS container child: 0 fill
+         *  (default), 1 start, 2 center, 3 end. */
+        public Builder crossAlign(int align) {
+            last("crossAlign");
+            elements.get(elements.size() - 1).crossAlign = clamp(align, 0, 3);
+            return this;
+        }
+
+        // ---- v16 elements ----
+
+        /** A horizontal slider (fraction 0..1). Dragging scrubs it; the
+         *  release fires a "change" event with value "0.000".."1.000".
+         *  updateUi(id, null, fraction) moves it from the server. */
+        public Builder slider(String id, String label, float fraction) {
+            float f = Math.max(0f, Math.min(1f, fraction));
+            return add(new Element(SLIDER, id(id), cap(label, Protocol.UI_MAX_TEXT),
+                    Float.toString(f), ""));
+        }
+
+        /** A vertical scroll container: children stack top-to-bottom and the
+         *  wheel scrolls them. Children use {@link #inGroup(String)}. */
+        public Builder scrollBox(String id) {
+            return scrollBox(id, 4);
+        }
+
+        public Builder scrollBox(String id, int spacing) {
+            return add(new Element(SCROLLBOX, id(id), "", "",
+                    "spacing=" + clamp(spacing, 0, 64)));
+        }
+
+        /** A design-space container: children position in px of a
+         *  {@code designW x designH} canvas that is scaled to fit the box
+         *  (e.g. 854x480 for a 16:9 layout). */
+        public Builder scaleBox(String id, int designW, int designH) {
+            return add(new Element(SCALEBOX, id(id), "", "",
+                    "w=" + Math.max(16, designW) + ";h=" + Math.max(16, designH)));
+        }
+
+        /** A horizontal stacking container (children left-to-right). */
+        public Builder hbox(String id) {
+            return add(new Element(HBOX, id(id), "", "", ""));
+        }
+
+        /** A vertical stacking container (children top-to-bottom). */
+        public Builder vbox(String id) {
+            return add(new Element(VBOX, id(id), "", "", ""));
+        }
+
+        /** A colored panel that also acts as a container: children are
+         *  positioned in percent of the panel and scale with it. */
+        public Builder panel(String id, String fillColor) {
+            if (fillColor != null && !fillColor.isEmpty()) validateColor(fillColor);
+            return add(new Element(PANEL, id(id), "", fillColor == null ? "" : fillColor, ""));
+        }
+
+        public Builder panel(String id, String fillColor, String borderColor, int borderWidth) {
+            if (fillColor != null && !fillColor.isEmpty()) validateColor(fillColor);
+            validateColor(borderColor);
+            return add(new Element(PANEL, id(id), "", fillColor == null ? "" : fillColor,
+                    "border=" + borderColor + ";bw=" + clamp(borderWidth, 1, 16)));
+        }
+
+        /** A grid of live inventory slots bound to a slot base
+         *  ("player" or "container") starting at index {@code start}. */
+        public Builder inventoryGrid(String id, String slotBase, int start, int count) {
+            return inventoryGrid(id, slotBase, start, count, 30, 4, false);
+        }
+
+        public Builder inventoryGrid(String id, String slotBase, int start, int count,
+                                     int slotSize, int spacing, boolean vertical) {
+            if (count < 1 || count > 54) {
+                throw new IllegalArgumentException("inventoryGrid: count 1..54");
+            }
+            return add(new Element(INVENTORY_GRID, id(id), "",
+                    id(slotBase) + ":" + Math.max(0, start),
+                    "count=" + count + ";slotSize=" + clamp(slotSize, 8, 64)
+                            + ";spacing=" + clamp(spacing, 0, 32)
+                            + ";dir=" + (vertical ? "vertical" : "horizontal")));
+        }
+
+        /** A single slot bound to a live inventory address ("player:3",
+         *  "container:0", "main_hand", "off_hand"). */
+        public Builder itemSlot(String id, String binding) {
+            return add(new Element(ITEM_SLOT, id(id), "", id(binding), ""));
+        }
+
+        /** A single slot showing a static item stack (not bound). */
+        public Builder itemSlot(String id, String material, int count) {
+            return add(new Element(ITEM_SLOT, id(id), "",
+                    "item:" + id(material) + ":" + clamp(count, 1, 64), ""));
+        }
+
+        /** Signal-strength bars (0..5). */
+        public Builder pingBars(String id, int level) {
+            return add(new Element(PING_BARS, id(id), "",
+                    Integer.toString(clamp(level, 0, 5)), ""));
+        }
+
+        /** A 3D player preview (model/skin/pose via the preview* modifiers). */
+        public Builder playerPreview(String id) {
+            return add(new Element(PLAYER_PREVIEW, id(id), "", "", ""));
+        }
+
+        public Builder previewModel(String path) {
+            return preview("model", path);
+        }
+        public Builder previewSkin(String path) {
+            return preview("skin", path);
+        }
+        public Builder previewPose(String pose) {
+            return preview("pose", pose);
+        }
+        public Builder previewSpin(boolean spin) {
+            return preview("spin", spin ? "true" : "false");
+        }
+        public Builder previewYaw(float deg) {
+            return preview("yaw", Float.toString(deg));
+        }
+        public Builder previewZoom(float zoom) {
+            return preview("zoom", Float.toString(zoom));
+        }
+
+        /** The animated menu backdrop (full-bleed). Position with at(). */
+        public Builder menuBackdrop() {
+            return add(new Element(MENU_BACKDROP, "", "", "", ""));
+        }
+
+        /** The network-node backdrop (full-bleed). Position with at(). */
+        public Builder networkBackdrop() {
+            return add(new Element(NETWORK_BACKDROP, "", "", "", ""));
+        }
+
+        private Builder preview(String key, String value) {
+            last(key);
+            Element e = elements.get(elements.size() - 1);
+            if (e.type != PLAYER_PREVIEW) {
+                throw new IllegalStateException("preview*() must follow playerPreview()");
+            }
+            String kv = key + "=" + (value == null ? "" : value);
+            e.extra = e.extra.isEmpty() ? kv : e.extra + ";" + kv;
+            return this;
+        }
+
+        private void last(String what) {
+            if (elements.isEmpty()) {
+                throw new IllegalStateException(what + "() with no preceding element");
+            }
+        }
+
+        private static int clamp(int v, int lo, int hi) {
+            return v < lo ? lo : (v > hi ? hi : v);
         }
 
         /** Positions the PREVIOUS element absolutely, in percent of the
