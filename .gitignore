@@ -2,3 +2,4 @@ target/
 server.log
 *.class
 /.settings
+/src/test
