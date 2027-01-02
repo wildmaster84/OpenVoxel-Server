@@ -71,20 +71,17 @@ import net.openvoxel.engine.net.packet.CraftRequestPacket;
 import net.openvoxel.engine.net.packet.CraftResultPacket;
 import net.openvoxel.engine.net.packet.CreativeSetHeldPacket;
 import net.openvoxel.engine.net.packet.PickBlockPacket;
-import net.openvoxel.engine.net.packet.DebugSpawn;
 import net.openvoxel.engine.net.packet.EntityHandsPacket;
 import net.openvoxel.engine.net.packet.EntityRemovePacket;
 import net.openvoxel.engine.net.packet.EntityRidePacket;
 import net.openvoxel.engine.net.packet.EntitySpawnPacket;
 import net.openvoxel.engine.net.packet.EntityVelocityPacket;
-import net.openvoxel.engine.net.packet.FallingBlockSpawn;
 import net.openvoxel.engine.net.packet.GameModePacket;
 import net.openvoxel.engine.net.packet.HealthPacket;
 import net.openvoxel.engine.net.packet.HelloAckPacket;
 import net.openvoxel.engine.net.packet.HelloPacket;
 import net.openvoxel.engine.net.packet.InventorySyncPacket;
 import net.openvoxel.engine.net.packet.ItemRegistryPacket;
-import net.openvoxel.engine.net.packet.ItemSpawn;
 import net.openvoxel.engine.net.packet.KickPacket;
 import net.openvoxel.engine.net.packet.Packet;
 import net.openvoxel.engine.net.packet.Packets;
@@ -513,7 +510,7 @@ public class GameServer {
                     e.position.z - Math.cos(yawRad) * 2.0);
             npc.yaw = e.yaw + 180f; // face the player
             world.addEntity(npc);
-            broadcastToJoined(enc(debugSpawnPacket(npc)));
+            broadcastToJoined(enc(entitySpawnPacket(npc)));
             sender.sendMessage("Spawned debug NPC #" + npc.entityId);
         });
     }
@@ -1015,7 +1012,7 @@ public class GameServer {
                 fallingEntities.put(ent.entityId, ent);
 
                 // Broadcast the spawn: clients animate the fall locally.
-                broadcastToJoined(enc(fallingSpawnPacket(ent)));
+                broadcastToJoined(enc(entitySpawnPacket(ent)));
 
                 // Re-evaluate the column: a block resting on the one that
                 // just started falling may now fall too.
@@ -1160,46 +1157,12 @@ public class GameServer {
         return ent;
     }
 
-    /** ENTITY_SPAWN (type ITEM) carrying the stack — clients render the
-     *  drop from this frame alone, no per-tick move packets. */
-    private EntitySpawnPacket dropSpawnPacket(ItemEntity ent) {
-        EntitySpawnPacket p = new EntitySpawnPacket();
-        p.entityId = ent.entityId;
-        p.x = ent.position.x; p.y = ent.position.y; p.z = ent.position.z;
-        p.vx = ent.velocity.x; p.vy = ent.velocity.y; p.vz = ent.velocity.z;
-        ItemSpawn is = new ItemSpawn();
-        is.stack = ent.stack();
-        p.payload = is;
-        return p;
+    EntitySpawnPacket entitySpawnPacket(Entity ent) {
+        return new EntitySpawnPacket(ent);
     }
 
     private void broadcastDropSpawn(ItemEntity ent) {
-        broadcastToJoined(enc(dropSpawnPacket(ent)));
-    }
-
-    /** ENTITY_SPAWN (type FALLING_BLOCK) — clients animate the fall locally. */
-    private EntitySpawnPacket fallingSpawnPacket(FallingBlockEntity ent) {
-        EntitySpawnPacket p = new EntitySpawnPacket();
-        p.entityId = ent.entityId;
-        p.x = ent.position.x; p.y = ent.position.y; p.z = ent.position.z;
-        p.vx = ent.velocity.x; p.vy = ent.velocity.y; p.vz = ent.velocity.z;
-        FallingBlockSpawn fb = new FallingBlockSpawn();
-        fb.blockState = ent.blockState;
-        p.payload = fb;
-        return p;
-    }
-
-    /** ENTITY_SPAWN (type DEBUG) — the NPC is static, clients render it from
-     *  the spawn frame alone. */
-    private EntitySpawnPacket debugSpawnPacket(DebugEntity ent) {
-        EntitySpawnPacket p = new EntitySpawnPacket();
-        p.entityId = ent.entityId;
-        p.x = ent.position.x; p.y = ent.position.y; p.z = ent.position.z;
-        p.vx = 0; p.vy = 0; p.vz = 0;
-        DebugSpawn ds = new DebugSpawn();
-        ds.yaw = ent.yaw;
-        p.payload = ds;
-        return p;
+        broadcastToJoined(enc(entitySpawnPacket(ent)));
     }
 
     /** Removes a drop everywhere: world, tracking, plugins, clients. */
@@ -2918,14 +2881,9 @@ public class GameServer {
                     // across a restart, or spawned before this join) are only
                     // broadcast at spawn time — hand them to the joiner here
                     // or they stay invisible until they respawn.
-                    for (ItemEntity drop : itemEntities.values()) {
-                        send(dropSpawnPacket(drop));
-                    }
-                    for (FallingBlockEntity fb : fallingEntities.values()) {
-                        send(fallingSpawnPacket(fb));
-                    }
                     for (Entity e : world.entities()) {
-                        if (e instanceof DebugEntity) send(debugSpawnPacket((DebugEntity) e));
+                        if (e instanceof PlayerEntity) continue;
+                        send(entitySpawnPacket(e));
                     }
                     for (ClientConn c : clients) {
                         if (c == this || !c.joined) continue;

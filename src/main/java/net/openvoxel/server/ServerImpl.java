@@ -7,8 +7,6 @@ import net.openvoxel.engine.world.block.BlockState;
 import net.openvoxel.engine.world.block.Block;
 import net.openvoxel.engine.world.block.BlockRegistry;
 import net.openvoxel.engine.net.Protocol;
-import net.openvoxel.engine.net.packet.EntitySpawnPacket;
-import net.openvoxel.engine.net.packet.FallingBlockSpawn;
 import net.openvoxel.engine.net.packet.ParticlePacket;
 import net.openvoxel.server.api.CommandManager;
 import net.openvoxel.server.api.Plugin;
@@ -164,14 +162,7 @@ class ServerImpl implements Server {
         }
         gs.world.addEntity(ent);
         gs.fallingEntities.put(ent.entityId, ent);
-        EntitySpawnPacket sp = new EntitySpawnPacket();
-        sp.entityId = ent.entityId;
-        sp.x = ent.position.x; sp.y = ent.position.y; sp.z = ent.position.z;
-        sp.vx = ent.velocity.x; sp.vy = ent.velocity.y; sp.vz = ent.velocity.z;
-        FallingBlockSpawn fb = new FallingBlockSpawn();
-        fb.blockState = blockState;
-        sp.payload = fb;
-        byte[] frame = GameServer.enc(sp);
+        byte[] frame = GameServer.enc(gs.entitySpawnPacket(ent));
         for (GameServer.ClientConn c : gs.clients) c.send(frame);
         return ent;
     }
